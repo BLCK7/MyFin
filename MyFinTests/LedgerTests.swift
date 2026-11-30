@@ -15,6 +15,7 @@ final class LedgerTests: XCTestCase {
 
     override func setUp() async throws {
         Sandbox.active = true
+        Declines.resetSandbox()
         container = try ModelContainer(for: DataStore.schema, configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
         ctx = container.mainContext
         humo = Account(name: "Humo", kind: .card, bank: "TBC", cardLast4: "9300", balance: 50_000, sortOrder: 0)
@@ -283,6 +284,55 @@ final class LedgerTests: XCTestCase {
         XCTAssertEqual(txs[0].merchant, "Uzcard → Visa Salom")
         XCTAssertEqual(txs[0].categoryName, "O'tkazmalar")
         XCTAssertEqual(uzcard.balance, 25431.50, accuracy: 0.001)
+    }
+
+    // MARK: Refused payments (Uzum, 30.11: "Payment failed", Wallet still reported −$3,99)
+
+    private let uzumFailedBody = "Insufficient funds on card *7675 to pay 3,99 USD, APPLE.COM/BILL. Top up and try again"
+    private func uzumFailed() -> String {
+        FinanceEngine.processNotification(title: "Payment failed", body: uzumFailedBody, app: "Uzum Bank", ctx: ctx)
+    }
+
+    func testDeclinedNotificationIgnored() {
+        let r = uzumFailed()
+        XCTAssertTrue(r.contains("E'tiborsiz"), r)
+        XCTAssertEqual(txs.count, 0)
+        XCTAssertEqual(uzum.balance, 80_000, accuracy: 0.001)
+    }
+
+    func testWalletDeclinedTextIgnored() {
+        _ = FinanceEngine.processApplePay(amountText: "$3,99", merchant: "Insufficient funds on", card: "Uzum Visa", ctx: ctx)
+        XCTAssertEqual(txs.count, 0)
+        XCTAssertEqual(uzum.balance, 80_000, accuracy: 0.001)
+    }
+
+    func testDeclineRemovesEarlierWalletRecord() {
+        _ = FinanceEngine.processApplePay(amountText: "$3,99", merchant: "APPLE.COM/BILL", card: "Uzum Visa", ctx: ctx)
+        XCTAssertEqual(txs.count, 1)
+        XCTAssertTrue(txs[0].provisional)
+        let r = uzumFailed()
+        XCTAssertTrue(r.contains("o'chirildi"), r)
+        XCTAssertEqual(txs.count, 0)
+        XCTAssertEqual(uzum.balance, 80_000, accuracy: 0.01)
+    }
+
+    func testDeclineBeforeWalletRecordSkipsItOnce() {
+        _ = uzumFailed()
+        let r = FinanceEngine.processApplePay(amountText: "$3,99", merchant: "APPLE.COM/BILL", card: "Uzum Visa", ctx: ctx)
+        XCTAssertTrue(r.contains("rad etgan"), r)
+        XCTAssertEqual(txs.count, 0)
+        // A retry after topping up is a real payment.
+        _ = FinanceEngine.processApplePay(amountText: "$3,99", merchant: "APPLE.COM/BILL", card: "Uzum Visa", ctx: ctx)
+        XCTAssertEqual(txs.count, 1)
+    }
+
+    func testDeclineDoesNotTouchConfirmedPayment() {
+        _ = FinanceEngine.processNotification(title: "Payment completed",
+                                              body: "3,99 USD, card *7675, APPLE.COM/BILL. Available: 10,00 USD",
+                                              app: "Uzum Bank", ctx: ctx)
+        let before = txs.count
+        _ = uzumFailed()
+        XCTAssertEqual(txs.count, before)
     }
 
     func testOperatorSMSIgnored() {

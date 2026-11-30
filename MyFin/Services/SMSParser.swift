@@ -36,9 +36,11 @@ enum SMSParser {
         #"hech kimga|никому не|do not share|не сообщайте|не передавайте"#
     ]
 
+    static let declinedReason = "rad etilgan / bajarilmagan operatsiya"
     static let declinedKeys = [
         "rad etildi", "rad etilgan", "muvaffaqiyatsiz", "amalga oshmadi", "amalga oshirilmadi", "yetarli emas",
         "mablag' yetarli", "mablag‘ yetarli", "declined", "insufficient", "failed", "xatolik",
+        "rejected", "denied", "unsuccessful", "not enough", "top up and try again",
         "отклон", "отказ", "недостаточно", "ошибка", "не выполнен"
     ]
 
@@ -357,6 +359,11 @@ enum SMSParser {
         )
     }
 
+    static func isDeclined(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        return declinedKeys.contains(where: { lower.contains($0) })
+    }
+
     static func ignoreReason(lower: String, hasOperationWord: Bool, hasCard: Bool, hasBalance: Bool) -> String? {
         let ns = lower as NSString
         for p in otpPatterns {
@@ -365,7 +372,7 @@ enum SMSParser {
                 return "tasdiqlash kodi (OTP)"
             }
         }
-        if declinedKeys.contains(where: { lower.contains($0) }) { return "rad etilgan / bajarilmagan operatsiya" }
+        if isDeclined(lower) { return declinedReason }
         if !hasCard && operatorKeys.contains(where: { lower.contains($0) }) { return "mobil operator xabari (telefon balansi)" }
         if !hasBalance && reminderKeys.contains(where: { lower.contains($0) }) { return "eslatma, operatsiya emas" }
         if !hasBalance && !hasCard && promoKeys.contains(where: { lower.contains($0) }) { return "reklama, operatsiya emas" }

@@ -146,6 +146,14 @@ final class ParserTests: XCTestCase {
         XCTAssertEqual(r.merchant, "Uzcard → Visa Salom")
     }
 
+    func testUzumPaymentFailed() {
+        let r = p("Insufficient funds on card *7675 to pay 3,99 USD, APPLE.COM/BILL. Top up and try again")
+        XCTAssertEqual(r.ignoreReason, SMSParser.declinedReason)
+        XCTAssertEqual(r.amount ?? 0, 3.99, accuracy: 0.001)
+        XCTAssertEqual(r.currency, "USD")
+        XCTAssertEqual(r.last4, "7675")
+    }
+
     func testTransferCodes() {
         XCTAssertEqual(SMSParser.transferCode(in: "UB P2P VISAUZUM2HUMO FEE."), "Visa Uzum → Humo")
         XCTAssertEqual(SMSParser.transferCode(in: "TBC VISA SALOM2UZCARD, UZ"), "Salom → Uzcard")

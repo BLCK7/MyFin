@@ -65,6 +65,7 @@ enum Sandbox {
         let before = Dictionary(uniqueKeysWithValues: realAccounts.map { ($0.id, $0.balance) })
 
         active = true
+        Declines.resetSandbox()
         defer { active = false }
         var results: [(String, String)] = []
         for s in steps {

@@ -114,12 +114,20 @@ extension FinanceEngine {
 
     static func processApplePay(amountText: String, merchant: String, card: String, ctx: ModelContext) -> String {
         let result: String
-        if let amount = SMSParser.parseNumber(amountText.filter { "0123456789., \u{00A0}\u{202F}".contains($0) }), amount > 0 {
-            let up = amountText.uppercased()
-            let currency = up.contains("$") || up.contains("USD") ? "USD"
-                : up.contains("€") || up.contains("EUR") ? "EUR"
-                : up.contains("₽") || up.contains("RUB") ? "RUB" : "UZS"
-            let digits = card.filter(\.isNumber)
+        let digits = card.filter(\.isNumber)
+        let up = amountText.uppercased()
+        let currency = up.contains("$") || up.contains("USD") ? "USD"
+            : up.contains("€") || up.contains("EUR") ? "EUR"
+            : up.contains("₽") || up.contains("RUB") ? "RUB" : "UZS"
+        let parsed = SMSParser.parseNumber(amountText.filter { "0123456789., \u{00A0}\u{202F}".contains($0) })
+        if SMSParser.isDeclined(merchant + " " + amountText) {
+            // Wallet also reports payments the bank refused ("Insufficient funds on …").
+            result = "E'tiborsiz qoldirildi: to'lov o'tmagan (\(merchant.trimmingCharacters(in: .whitespaces)))."
+        } else if let a = parsed, a > 0,
+                  Declines.consume(amount: a, currency: currency, last4: digits.count >= 4 ? String(digits.suffix(4)) : nil,
+                                   cardLast4s: cardLast4s(named: card, ctx: ctx)) {
+            result = "E'tiborsiz qoldirildi: bank bu to'lovni rad etgan edi."
+        } else if let amount = parsed, amount > 0 {
             let m = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
             let e = BankEvent(text: "\(amountText) · \(m) · \(card)", tag: "Apple Pay", source: .applePay, hint: card,
                               amount: amount, currency: currency, kind: .expense,
@@ -139,7 +147,15 @@ extension FinanceEngine {
         guard let p = SMSParser.parse(trimmed) else { return "Matnda summa topilmadi, hech narsa yozilmadi." }
         let walletSender = (tag + " " + hint).lowercased().contains("wallet")
         if let reason = p.ignoreReason, !(walletSender && reason == SMSParser.noOperationReason) {
-            return "E'tiborsiz qoldirildi: \(reason)."
+            var result = "E'tiborsiz qoldirildi: \(reason)."
+            if reason == SMSParser.declinedReason, let a = p.amount {
+                if let removed = dropDeclined(amount: a, currency: p.currency, last4: p.last4, ctx: ctx) {
+                    result += " Shu to'lovning tasdiqlanmagan yozuvi (\(removed)) o'chirildi, balans qaytarildi."
+                } else {
+                    Declines.remember(amount: a, currency: p.currency, last4: p.last4)
+                }
+            }
+            return result
         }
         let quoted = SMSParser.quoted(in: trimmed)
         var merchant = quoted ?? p.merchant
@@ -239,6 +255,32 @@ extension FinanceEngine {
         if let s = senderKey(e), aggregatorKeys.contains(s) { return false }
         guard let issuer = issuerKey(of: account) else { return true }
         return senderKey(e) == issuer
+    }
+
+    // MARK: Declined payments
+
+    /// The bank refused a payment: an unconfirmed record of it (Apple Pay, Payme…) must not stay as spent money.
+    private static func dropDeclined(amount: Double, currency: String, last4: String?, ctx: ModelContext) -> String? {
+        let since = Date().addingTimeInterval(-Declines.window)
+        let txs = (try? ctx.fetch(FetchDescriptor<FinTransaction>(sortBy: [SortDescriptor(\.date, order: .reverse)]))) ?? []
+        guard let t = txs.prefix(60).first(where: { t in
+            guard t.provisional, t.kind == .expense, t.date >= since, t.currency == currency,
+                  abs(t.amount - amount) < 0.01 else { return false }
+            guard let l = last4 else { return true }
+            if let tl = SMSParser.last4(in: t.rawText) { return tl == l }
+            let accLast4 = account(t.accountID, in: ctx)?.cardLast4 ?? ""
+            return accLast4.isEmpty || accLast4 == l
+        }) else { return nil }
+        let title = t.title
+        delete(t, ctx: ctx)
+        return title
+    }
+
+    private static func cardLast4s(named card: String, ctx: ModelContext) -> [String] {
+        let name = card.lowercased().trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return [] }
+        let accounts = (try? ctx.fetch(FetchDescriptor<Account>())) ?? []
+        return accounts.filter { !$0.cardLast4.isEmpty && $0.name.lowercased() == name }.map(\.cardLast4)
     }
 
     private static func recentAutomationTxs(_ ctx: ModelContext) -> [FinTransaction] {
@@ -435,6 +477,44 @@ extension FinanceEngine {
 }
 
 /// Per-card record of the last confirming bank message and balance sync, for the status list in settings.
+/// Payments a bank refused recently, so a Wallet event for the same payment arriving later is not recorded.
+enum Declines {
+    static let window: TimeInterval = 12 * 60 * 60
+    private static let key = "recentDeclines"
+    nonisolated(unsafe) private static var sandboxItems: [[String: Any]] = []
+
+    private static var items: [[String: Any]] {
+        get { Sandbox.active ? sandboxItems : (UserDefaults.standard.array(forKey: key) as? [[String: Any]] ?? []) }
+        set {
+            let now = Date().timeIntervalSince1970
+            let fresh = Array(newValue.filter { now - ($0["t"] as? Double ?? 0) < window }.suffix(20))
+            if Sandbox.active { sandboxItems = fresh } else { UserDefaults.standard.set(fresh, forKey: key) }
+        }
+    }
+
+    static func resetSandbox() { sandboxItems = [] }
+
+    static func remember(amount: Double, currency: String, last4: String?) {
+        items.append(["a": amount, "c": currency, "l": last4 ?? "", "t": Date().timeIntervalSince1970])
+    }
+
+    /// True (and forgets that decline) when a refused payment with this amount and card was seen recently.
+    static func consume(amount: Double, currency: String, last4: String?, cardLast4s: [String]) -> Bool {
+        var list = items
+        let now = Date().timeIntervalSince1970
+        let cards = Set(cardLast4s + (last4.map { [$0] } ?? []))
+        guard let i = list.firstIndex(where: { d in
+            guard now - (d["t"] as? Double ?? 0) < window, d["c"] as? String == currency,
+                  abs((d["a"] as? Double ?? -1) - amount) < 0.01 else { return false }
+            let l = d["l"] as? String ?? ""
+            return l.isEmpty || cards.isEmpty || cards.contains(l)
+        }) else { return false }
+        list.remove(at: i)
+        items = list
+        return true
+    }
+}
+
 enum SourceStatus {
     static func markConfirmed(_ id: UUID, tag: String) {
         guard !Sandbox.active else { return }
