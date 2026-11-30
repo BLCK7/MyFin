@@ -15,6 +15,7 @@ struct DashboardView: View {
     @AppStorage("userName") private var userName = ""
     @AppStorage("hideAmounts") private var hide = false
     @State private var editing: FinTransaction?
+    @State private var showNotices = false
     @Environment(\.modelContext) private var context
 
     private var activeAccounts: [Account] { accounts.filter { !$0.isArchived } }
@@ -79,6 +80,9 @@ struct DashboardView: View {
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
+                    NoticesBell { showNotices = true }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         withAnimation(.snappy) { hide.toggle() }
                     } label: {
@@ -87,6 +91,7 @@ struct DashboardView: View {
                     .accessibilityLabel(hide ? "Summalarni ko'rsatish" : "Summalarni yashirish")
                 }
             }
+            .navigationDestination(isPresented: $showNotices) { NoticesView() }
             .refreshable { await rates.refresh() }
             .sheet(item: $editing) { tx in
                 TransactionEditor(existing: tx)

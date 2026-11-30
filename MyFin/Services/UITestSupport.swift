@@ -46,6 +46,30 @@ enum UITestSupport {
                                      category: "Obunalar", merchant: "Claude.ai", ctx: ctx)
         FinanceEngine.addTransaction(kind: .transfer, amount: 30_000, currency: "UZS", accountID: humo.id,
                                      toAccountID: uzum.id, toAmount: 30_000, ctx: ctx)
+        if let last = Calendar.current.date(byAdding: .month, value: -1, to: Date()) {
+            let day = { (d: Int) -> Date in
+                var c = Calendar.current.dateComponents([.year, .month], from: last)
+                c.day = d
+                c.hour = 12
+                return Calendar.current.date(from: c) ?? last
+            }
+            let month: [(TxKind, Double, String, String, Int)] = [
+                (.income, 5_000_000, "Maosh", "Ish haqi", 5),
+                (.income, 600_000, "Qo'shimcha daromad", "Freelance", 18),
+                (.expense, 420_000, "Oziq-ovqat", "Korzinka", 3),
+                (.expense, 260_000, "Oziq-ovqat", "Korzinka", 17),
+                (.expense, 180_000, "Oziq-ovqat", "Makro", 24),
+                (.expense, 310_000, "Kafe va restoran", "EVOS", 9),
+                (.expense, 145_000, "Transport", "Yandex Go", 12),
+                (.expense, 230_000, "Kommunal", "Elektr va gaz", 10),
+                (.expense, 120_000, "Aloqa va internet", "Beeline", 6),
+                (.expense, 390_000, "Kiyim-kechak", "Zara", 21),
+            ]
+            for (kind, amount, cat, merchant, d) in month {
+                FinanceEngine.addTransaction(kind: kind, amount: amount, currency: "UZS", accountID: humo.id,
+                                             category: cat, merchant: merchant, date: day(d), ctx: ctx)
+            }
+        }
         let pending = FinanceEngine.addTransaction(kind: .expense, amount: 20_000, currency: "UZS", accountID: humo.id,
                                                    category: "Aloqa va internet", merchant: "Beeline",
                                                    source: .notification, rawText: "[Payme] Payme: Beeline uchun 20 000 so'm to'landi",

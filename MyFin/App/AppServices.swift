@@ -10,6 +10,7 @@ final class AppRouter {
     var addKind: TxKind?
     var openTransactionID: UUID?
     var openVault = false
+    var openNotices = false
     var capture: CaptureMode?
     private init() {}
 
@@ -24,6 +25,8 @@ final class AppRouter {
             if let id = value("id").flatMap(UUID.init(uuidString:)) { openTransactionID = id }
         case "vault":
             openVault = true
+        case "notices":
+            openNotices = true
         case "scan":
             capture = value("mode") == "photo" ? .photo : .scan
         default:
@@ -132,9 +135,13 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
         let balanceAccount = info["balanceAccountID"] as? String
         let diff = info["diff"] as? Double
         let suspect = (info["suspectTxID"] as? String).flatMap(UUID.init(uuidString:))
+        let openNotices = info["open"] as? String == "notices"
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                if let idString, let id = UUID(uuidString: idString) {
+                if openNotices {
+                    Reports.generateIfNeeded(ctx: DataStore.context)
+                    AppRouter.shared.openNotices = true
+                } else if let idString, let id = UUID(uuidString: idString) {
                     ReviewHandler.handle(txID: id, action: action, text: text)
                 } else if let balanceAccount, let id = UUID(uuidString: balanceAccount) {
                     if action == "recordDiff", let diff {

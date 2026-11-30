@@ -450,4 +450,32 @@ final class MyFinUITests: XCTestCase {
         XCTAssertFalse(visible("•••• 7675"), "Hisob o'chmadi")
         XCTAssertTrue(app.tabBars.firstMatch.exists, "Hisob o'chirilgandan keyin ilova yopildi")
     }
+
+    func test07MonthlyReport() {
+        prefix = "g-report"
+        launchDemo()
+        let bell = app.buttons["noticesBell"]
+        XCTAssertTrue(bell.waitForExistence(timeout: 8), "Qo'ng'iroqcha yo'q")
+        XCTAssertTrue(bell.label.contains("1 ta yangi"), "Yangi xabar belgisi yo'q: \(bell.label)")
+        shot("home-bell")
+        tap(bell, "Bildirishnomalar")
+        sleep(2)
+        shot("notices")
+        tap(texts("hisoboti"), "Oylik hisobot")
+        sleep(3)
+        shot("report")
+        app.swipeUp()
+        sleep(1)
+        shot("report-2")
+        app.swipeUp()
+        sleep(1)
+        shot("report-3")
+        back()
+        sleep(1)
+        shot("notices-read")
+        back()
+        sleep(2)
+        XCTAssertFalse(app.buttons["noticesBell"].label.contains("yangi"), "O'qilgandan keyin belgi qoldi")
+        shot("home-bell-read")
+    }
 }

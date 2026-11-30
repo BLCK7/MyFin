@@ -70,6 +70,8 @@ struct RootView: View {
             UITestSupport.seedDemo(context)
             pinSet = PasscodeStore.isSet
             Notifier.registerReviewCategories(context)
+            Reports.generateIfNeeded(ctx: context)
+            Reports.scheduleReminder(enabled: UserDefaults.standard.object(forKey: "monthlyReportNotify") as? Bool ?? true)
             if UITestSupport.isActive {
                 overlay.showSplash = false
                 return
@@ -87,6 +89,7 @@ struct RootView: View {
                 WidgetSync.refresh(context)
             case .active:
                 lock.didBecomeActive()
+                Reports.generateIfNeeded(ctx: context)
             default:
                 break
             }
@@ -119,6 +122,7 @@ struct MainTabs: View {
     @State private var addKind: TxKind?
     @State private var openTx: FinTransaction?
     @State private var showVault = false
+    @State private var showNotices = false
     @State private var capture: CaptureMode?
     @State private var pendingPrefill: TxPrefill?
     @State private var prefillTx: TxPrefill?
@@ -214,6 +218,19 @@ struct MainTabs: View {
             guard v else { return }
             router.openVault = false
             showVault = true
+        }
+        .sheet(isPresented: $showNotices) {
+            NavigationStack {
+                NoticesView()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Yopish") { showNotices = false } }
+                    }
+            }
+        }
+        .onChange(of: router.openNotices, initial: true) { _, v in
+            guard v else { return }
+            router.openNotices = false
+            showNotices = true
         }
     }
 }

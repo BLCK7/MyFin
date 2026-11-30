@@ -5,7 +5,7 @@ import SwiftData
 enum DataStore {
     static let schema = Schema([
         Account.self, FinTransaction.self, FinCategory.self, Debt.self,
-        DebtPayment.self, Budget.self, Goal.self, RecurringPayment.self, VaultItem.self
+        DebtPayment.self, Budget.self, Goal.self, RecurringPayment.self, VaultItem.self, AppNotice.self
     ])
 
     static let container: ModelContainer = {

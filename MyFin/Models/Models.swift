@@ -351,3 +351,26 @@ final class VaultItem {
         self.sortOrder = sortOrder
     }
 }
+
+/// A message in the app's own inbox (the bell on the home screen). Monthly reports keep only their month;
+/// the numbers are computed from the transactions when opened, so later edits show up.
+@Model
+final class AppNotice {
+    var id: UUID = UUID()
+    var kind: String = "monthlyReport"
+    var title: String = ""
+    var body: String = ""
+    var createdAt: Date = Date()
+    var isRead: Bool = false
+    var periodStart: Date = Date()
+
+    init(kind: String, title: String, body: String, periodStart: Date, createdAt: Date = Date()) {
+        self.id = UUID()
+        self.kind = kind
+        self.title = title
+        self.body = body
+        self.periodStart = periodStart
+        self.createdAt = createdAt
+        self.isRead = false
+    }
+}
