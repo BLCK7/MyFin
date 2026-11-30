@@ -293,6 +293,18 @@ final class LedgerTests: XCTestCase {
         FinanceEngine.processNotification(title: "Payment failed", body: uzumFailedBody, app: "Uzum Bank", ctx: ctx)
     }
 
+    func testApplePayCardNameMatching() {
+        _ = FinanceEngine.processApplePay(amountText: "1000", merchant: "A", card: "Uzum Visa", ctx: ctx)
+        _ = FinanceEngine.processApplePay(amountText: "1100", merchant: "B", card: "Visa Uzum", ctx: ctx)
+        _ = FinanceEngine.processApplePay(amountText: "1200", merchant: "C", card: "Uzum", ctx: ctx)
+        _ = FinanceEngine.processApplePay(amountText: "1300", merchant: "D", card: "TBC Salom Visa", ctx: ctx)
+        let byMerchant = Dictionary(uniqueKeysWithValues: txs.map { ($0.merchant, $0.accountID) })
+        XCTAssertEqual(byMerchant["A"], uzum.id)
+        XCTAssertEqual(byMerchant["B"], uzum.id)
+        XCTAssertEqual(byMerchant["C"], uzum.id)
+        XCTAssertEqual(byMerchant["D"], visa.id)
+    }
+
     func testDeclinedNotificationIgnored() {
         let r = uzumFailed()
         XCTAssertTrue(r.contains("E'tiborsiz"), r)

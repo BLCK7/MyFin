@@ -230,14 +230,22 @@ extension FinanceEngine {
             return (a, true, true)
         }
         if !e.cardName.isEmpty {
-            let low = e.cardName.lowercased()
-            // The card's own name ("Visa", "Humo") is more specific than the bank shared by several cards.
-            if let a = all.first(where: { $0.name.count >= 3 && low.contains($0.name.lowercased()) }) {
-                return (a, false, false)
+            // Score by words so "Uzum Visa" is not taken for the account named just "Visa":
+            // every name word found counts, every missing one costs, the bank name breaks ties.
+            func words(_ s: String) -> [String] {
+                s.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init).filter { $0.count >= 2 }
             }
-            if let a = all.first(where: { $0.bank.count >= 3 && low.contains($0.bank.lowercased()) }) {
-                return (a, false, false)
+            let cardWords = Set(words(e.cardName))
+            var best: (account: Account, score: Int)? = nil
+            for a in all {
+                let nameWords = words(a.name)
+                let hit = nameWords.filter { cardWords.contains($0) }.count
+                let bankWords = words(a.bank)
+                let bankHit = !bankWords.isEmpty && bankWords.allSatisfy { cardWords.contains($0) } ? 1 : 0
+                let score = hit * 2 - (nameWords.count - hit) + bankHit
+                if hit + bankHit > 0, score > 0, score > (best?.score ?? 0) { best = (a, score) }
             }
+            if let a = best?.account { return (a, false, false) }
             if let key = knownBank(in: e.cardName)?.key, let a = all.first(where: { issuerKey(of: $0) == key }) {
                 return (a, false, false)
             }
