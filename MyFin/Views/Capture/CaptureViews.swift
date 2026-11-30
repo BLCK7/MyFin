@@ -280,6 +280,21 @@ struct CaptureSheet: View {
             handle(code: code)
             return
         }
+        // A receipt photo without a readable QR: read the receipt itself, not as a bank message.
+        if ReceiptParser.looksLikeReceipt(result.text) {
+            var info = ReceiptParser.parse(text: result.text, url: "")
+            if info.date == nil { info.date = Date() }
+            if let total = info.total {
+                if let match = FinanceEngine.receiptMatch(amount: total, date: info.date ?? Date(), ctx: context) {
+                    stage = .match(info, match)
+                } else {
+                    finish(FinanceEngine.prefill(from: info, ctx: context))
+                }
+            } else {
+                stage = .failed("Chekda jami summa topilmadi. Qo'lda kiriting.", FinanceEngine.prefill(from: info, ctx: context))
+            }
+            return
+        }
         if let p = FinanceEngine.prefill(fromText: result.text, ctx: context) {
             finish(p)
         } else {

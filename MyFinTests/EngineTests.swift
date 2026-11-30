@@ -186,7 +186,7 @@ final class EngineTests: XCTestCase {
         """
         let info = ReceiptParser.parse(text: text, url: url)
         XCTAssertEqual(info.total, 18_000)
-        XCTAssertTrue(info.store.contains("KORZINKA"))
+        XCTAssertEqual(info.store, "Korzinka")
         XCTAssertEqual(info.items, ["Coca-Cola 1.5L", "Non"])
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "Asia/Tashkent")!

@@ -53,107 +53,6 @@ enum AutomationLog {
 
 // MARK: Fiscal receipt (soliq cheki)
 
-struct ReceiptInfo {
-    var url: String
-    var date: Date?
-    var total: Double?
-    var store: String
-    var items: [String]
-}
-
-enum ReceiptParser {
-    static func isReceiptURL(_ s: String) -> Bool {
-        let l = s.lowercased()
-        return l.hasPrefix("http") && (l.contains("soliq.uz") || l.contains("ofd.uz"))
-    }
-
-    static func date(from url: String) -> Date? {
-        guard let c = URLComponents(string: url)?.queryItems?.first(where: { $0.name == "c" })?.value,
-              c.count >= 12, c.allSatisfy(\.isNumber) else { return nil }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "Asia/Tashkent")
-        if c.count >= 14 {
-            f.dateFormat = "yyyyMMddHHmmss"
-            return f.date(from: String(c.prefix(14)))
-        }
-        f.dateFormat = "yyyyMMddHHmm"
-        return f.date(from: String(c.prefix(12)))
-    }
-
-    static let totalLabels = ["jami to'lov", "jami to‘lov", "jami toʻlov", "jami tolov", "to'lov summasi",
-                              "итого к оплате", "к оплате", "итого", "umumiy summa", "jami summa", "jami", "всего", "total"]
-    static let skipWords = ["stir", "inn", "инн", "kassir", "кассир", "chek", "чек", "qqs", "ндс", "vat", "manzil", "адрес",
-                            "sana", "дата", "fiskal", "фискал", "to'lov", "naqd", "налич", "karta", "карт", "jami", "итог",
-                            "soliq", "ofd", "terminal", "smena", "смена", "raqam", "номер", "vaqt", "время", "sotuvchi",
-                            "продавец", "bonus", "chegirma", "скидка", "сдача", "qaytim", "http", "www", "rahmat", "спасибо",
-                            "fm ", "fp ", "zn", "imzo", "belgi", "nkt", "ккм", "kkm", "telefon", "тел"]
-    static let companyMarkers = ["mchj", "мчж", "ооо", "ooo", " xk", "хк", "yatt", "ятт", "llc", "mas'uliyati", "jsc", " aj", " ao"]
-
-    static func numbers(in line: String) -> [Double] {
-        guard let re = try? NSRegularExpression(pattern: #"\d[\d  ]*(?:[.,]\d{1,2})?"#) else { return [] }
-        let ns = line as NSString
-        return re.matches(in: line, range: NSRange(location: 0, length: ns.length)).compactMap {
-            SMSParser.parseNumber(ns.substring(with: $0.range))
-        }.filter { $0 > 0 }
-    }
-
-    static func looksLikeName(_ line: String) -> Bool {
-        let x = line.lowercased()
-        guard line.count >= 3 && line.count <= 70 else { return false }
-        if skipWords.contains(where: { x.contains($0) }) { return false }
-        let letters = line.unicodeScalars.filter { CharacterSet.letters.contains($0) }.count
-        return Double(letters) / Double(max(line.count, 1)) > 0.55
-    }
-
-    static func parse(text: String, url: String) -> ReceiptInfo {
-        let lines = text.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-
-        var total: Double? = nil
-        var totalIndex: Int? = nil
-        outer: for label in totalLabels {
-            for (i, l) in lines.enumerated() {
-                let low = l.lowercased()
-                guard low.contains(label), !low.contains("qqs"), !low.contains("ндс"), !low.contains("vat") else { continue }
-                if let v = numbers(in: l).last, v >= 100 {
-                    total = v; totalIndex = i; break outer
-                }
-                if i + 1 < lines.count, let v = numbers(in: lines[i + 1]).first, v >= 100 {
-                    total = v; totalIndex = i; break outer
-                }
-            }
-        }
-        if total == nil {
-            let candidates = lines.filter { l in
-                let low = l.lowercased()
-                return !["stir", "inn", "инн", "fm", "fp", "terminal", "raqam", "номер", "telefon", "+998"].contains { low.contains($0) }
-            }.flatMap { numbers(in: $0) }.filter { $0 >= 100 && $0 < 100_000_000 }
-            total = candidates.max()
-        }
-
-        var store = lines.first { l in
-            let low = " " + l.lowercased()
-            return companyMarkers.contains { low.contains($0) } && l.count <= 80
-        } ?? ""
-        if store.isEmpty { store = lines.first(where: looksLikeName) ?? "" }
-
-        let end = totalIndex ?? lines.count
-        var items: [String] = []
-        for line in lines.prefix(end) {
-            let cells = line.components(separatedBy: "\t").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            guard let first = cells.first, first != store, looksLikeName(first) else { continue }
-            if cells.count == 1 && line.count > 60 { continue }
-            if !items.contains(first) { items.append(first) }
-            if items.count >= 8 { break }
-        }
-
-        return ReceiptInfo(url: url, date: date(from: url), total: total,
-                           store: String(store.prefix(50)), items: items)
-    }
-}
-
 /// Loads the electronic receipt page in an off-screen web view (works for both server-rendered and
 /// script-rendered pages) and returns the visible text.
 @MainActor
@@ -188,13 +87,14 @@ final class ReceiptFetcher: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         Task { @MainActor in
+            // The receipt is drawn by script after load: wait until its total line is on the page.
             var text: String? = nil
-            for _ in 0..<6 {
+            for _ in 0..<14 {
                 try? await Task.sleep(for: .milliseconds(700))
                 let value = try? await webView.evaluateJavaScript("document.body ? document.body.innerText : ''")
                 if let s = value as? String, s.count > 40 {
                     text = s
-                    if !ReceiptParser.numbers(in: s).isEmpty { break }
+                    if ReceiptParser.hasTotal(s) { break }
                 }
             }
             self.finish(text)
@@ -239,10 +139,30 @@ enum ImageReader {
             let codeRequest = VNDetectBarcodesRequest()
             codeRequest.symbologies = [.qr]
             try? handler.perform([textRequest, codeRequest])
-            let lines = (textRequest.results ?? []).compactMap { $0.topCandidates(1).first?.string }
             let codes = (codeRequest.results ?? []).compactMap { $0.payloadStringValue }
-            return Result(text: lines.joined(separator: "\n"), codes: codes)
+            return Result(text: rows(textRequest.results ?? []).joined(separator: "\n"), codes: codes)
         }.value
+    }
+}
+
+extension ImageReader {
+    /// Vision returns separate boxes for a receipt's name and price columns; put boxes that share a line
+    /// back on one row (left to right, tab-separated), rows top to bottom.
+    nonisolated static func rows(_ observations: [VNRecognizedTextObservation]) -> [String] {
+        let boxes = observations.compactMap { o -> (box: CGRect, text: String)? in
+            guard let t = o.topCandidates(1).first?.string, !t.isEmpty else { return nil }
+            return (o.boundingBox, t)
+        }.sorted { $0.box.midY > $1.box.midY }
+        var rows: [[(box: CGRect, text: String)]] = []
+        for b in boxes {
+            if let last = rows.last, let ref = last.first,
+               abs(ref.box.midY - b.box.midY) < min(ref.box.height, b.box.height) * 0.6 {
+                rows[rows.count - 1].append(b)
+            } else {
+                rows.append([b])
+            }
+        }
+        return rows.map { $0.sorted { $0.box.minX < $1.box.minX }.map(\.text).joined(separator: "\t") }
     }
 }
 
@@ -271,7 +191,7 @@ extension FinanceEngine {
         if !items.isEmpty {
             tx.note = tx.note.isEmpty ? items : tx.note + " · " + items
         }
-        tx.rawText = (tx.rawText.isEmpty ? "" : tx.rawText + "\n") + "QR: " + info.url
+        tx.rawText = (tx.rawText.isEmpty ? "" : tx.rawText + "\n") + (info.url.isEmpty ? "Chek rasmi" : "QR: " + info.url)
         if tx.categoryName == "Boshqa xarajat" || tx.categoryName.isEmpty {
             tx.categoryName = guessCategory(text: info.store + " " + items, kind: .expense, ctx: ctx)
         }
@@ -291,7 +211,7 @@ extension FinanceEngine {
         p.date = info.date ?? Date()
         p.category = guessCategory(text: info.store + " " + info.items.joined(separator: " "), kind: .expense, ctx: ctx)
         p.accountID = defaultAutomationAccount(ctx)?.id
-        p.rawText = "QR: " + info.url
+        p.rawText = info.url.isEmpty ? "Chek rasmi" : "QR: " + info.url
         p.source = .receipt
         return p
     }

@@ -107,9 +107,28 @@ extension FinanceEngine {
     }
 
     static func processScreenshotText(_ text: String, ctx: ModelContext) -> String {
-        let result = ingest(text: text, tag: "Skrinshot", source: .screenshot, hint: text, ctx: ctx)
+        let result = ReceiptParser.looksLikeReceipt(text)
+            ? recordReceipt(ReceiptParser.parse(text: text, url: ""), ctx: ctx)
+            : ingest(text: text, tag: "Skrinshot", source: .screenshot, hint: text, ctx: ctx)
         AutomationLog.add(source: TxSource.screenshot.title, app: "", input: text, result: result)
         return result
+    }
+
+    /// A receipt read from a screenshot: attach it to the bank record of the same purchase, else add it.
+    static func recordReceipt(_ info: ReceiptInfo, ctx: ModelContext) -> String {
+        guard let total = info.total else { return "Chekda jami summa topilmadi, hech narsa yozilmadi." }
+        let date = info.date ?? Date()
+        if let t = receiptMatch(amount: total, date: date, ctx: ctx) {
+            enrich(t, with: info, ctx: ctx)
+            return "Chek “\(t.title)” operatsiyasiga biriktirildi."
+        }
+        let p = prefill(from: info, ctx: ctx)
+        let tx = addTransaction(kind: .expense, amount: total, currency: "UZS", accountID: p.accountID,
+                                category: p.category, merchant: p.merchant, note: p.note, date: date,
+                                source: .receipt, rawText: "Chek rasmi", ctx: ctx)
+        tx.needsReview = true
+        try? ctx.save()
+        return "\(tx.title): \(Money.format(-total, "UZS", signed: true)) (chekdan)"
     }
 
     static func processApplePay(amountText: String, merchant: String, card: String, ctx: ModelContext) -> String {
