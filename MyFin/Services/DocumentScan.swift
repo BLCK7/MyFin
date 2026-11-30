@@ -281,9 +281,12 @@ enum MRZ {
             .replacingOccurrences(of: "≪", with: "<")
     }
 
+    /// A passport's second line can be full ("FA12345673UZB9001011M3001019…") with no "<" at all, so a line
+    /// that is mostly digits counts too.
     static func isMRZLine(_ s: String) -> Bool {
-        (28...46).contains(s.count) && s.filter { $0 == "<" }.count >= 2
-            && s.allSatisfy { ($0.isASCII && ($0.isUppercase || $0.isNumber)) || $0 == "<" }
+        guard (28...46).contains(s.count),
+              s.allSatisfy({ ($0.isASCII && ($0.isUppercase || $0.isNumber)) || $0 == "<" }) else { return false }
+        return s.filter { $0 == "<" }.count >= 2 || s.filter(\.isNumber).count * 2 >= s.count
     }
 
     private static func digits(_ s: Substring) -> String {
