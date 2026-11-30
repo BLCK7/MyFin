@@ -73,6 +73,7 @@ enum VaultKind: String, CaseIterable, Identifiable {
                 VaultField(label: "Karta egasi", value: "", secret: false),
                 VaultField(label: "Karta raqami", value: "", keyboard: "number"),
                 VaultField(label: "Amal qilish muddati (OO/YY)", value: "", secret: false),
+                VaultField(label: "CVV/CVC", value: "", keyboard: "number"),
                 VaultField(label: "Bank", value: "", secret: false),
                 VaultField(label: "To'lov tizimi", value: "", secret: false),
                 VaultField(label: "Hisob raqami (IBAN)", value: "", keyboard: "number")

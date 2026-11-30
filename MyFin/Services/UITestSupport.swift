@@ -72,6 +72,16 @@ enum UITestSupport {
         ])) {
             ctx.insert(VaultItem(kind: VaultKind.passport.rawValue, payload: sealed))
         }
+        if let sealed = try? VaultCrypto.seal(VaultPayload(title: "TBC Visa (demo)", fields: [
+            VaultField(label: "Karta egasi", value: "TEST USER", secret: false),
+            VaultField(label: "Karta raqami", value: "4169 7388 1234 5670", keyboard: "number"),
+            VaultField(label: "Amal qilish muddati (OO/YY)", value: "12/28", secret: false),
+            VaultField(label: "CVV/CVC", value: "123", keyboard: "number"),
+            VaultField(label: "Bank", value: "TBC Bank", secret: false),
+            VaultField(label: "To'lov tizimi", value: "Visa", secret: false)
+        ])) {
+            ctx.insert(VaultItem(kind: VaultKind.bankCard.rawValue, payload: sealed, sortOrder: 1))
+        }
         try? ctx.save()
     }
 }

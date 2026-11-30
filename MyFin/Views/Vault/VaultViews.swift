@@ -25,6 +25,9 @@ enum VaultText {
 
     static func isCardNumber(_ f: VaultField) -> Bool { f.label.hasPrefix("Karta raqami") }
 
+    /// The card security code: shown and copied only after Face ID / PIN, never in "copy all".
+    static func isCVV(_ f: VaultField) -> Bool { f.label.uppercased().hasPrefix("CVV") }
+
     static func grouped(_ v: String) -> String {
         let d = Array(digits(v))
         guard d.count >= 12 else { return v }
@@ -38,6 +41,7 @@ enum VaultText {
 
     static func masked(_ f: VaultField) -> String {
         if isCardNumber(f) { return "•••• " + String(digits(f.value).suffix(4)) }
+        if isCVV(f) { return "•••" }
         let v = f.value
         if v.count <= 4 { return String(repeating: "•", count: max(v.count, 4)) }
         return String(repeating: "•", count: min(v.count - 2, 8)) + String(v.suffix(2))
@@ -45,7 +49,7 @@ enum VaultText {
 
     static func allText(_ item: DecryptedVaultItem) -> String {
         var lines = [item.payload.title.isEmpty ? item.kind.title : item.payload.title]
-        for f in item.payload.fields where !f.value.isEmpty {
+        for f in item.payload.fields where !f.value.isEmpty && !isCVV(f) {
             lines.append("\(f.label): \(isCardNumber(f) ? grouped(f.value) : f.value)")
         }
         if let e = item.payload.expiry { lines.append("Amal qilish muddati: \(e.uzDate)") }
@@ -55,7 +59,7 @@ enum VaultText {
 
     /// The fields people copy most often, shown as one-tap chips in the list.
     static func quickFields(_ item: DecryptedVaultItem) -> [VaultField] {
-        let filled = item.payload.fields.filter { !$0.value.isEmpty }
+        let filled = item.payload.fields.filter { !$0.value.isEmpty && !isCVV($0) }
         let wanted: [String]
         switch item.kind {
         case .bankCard: wanted = ["Karta raqami", "Amal qilish muddati", "Hisob raqami"]
@@ -357,6 +361,14 @@ struct VaultDetailView: View {
     @State private var copiedID: UUID?
     @State private var copiedAll = false
     @State private var current: DecryptedVaultItem?
+    @State private var cvvShown: Set<UUID> = []
+    @State private var pinFor: PendingSecret?
+
+    private struct PendingSecret: Identifiable {
+        let field: VaultField
+        let copy: Bool
+        var id: UUID { field.id }
+    }
 
     private var stored: VaultItem? { items.first { $0.id == item.id } }
     private var cur: DecryptedVaultItem { current ?? item }
@@ -381,7 +393,7 @@ struct VaultDetailView: View {
                 Menu {
                     Button { showEdit = true } label: { Label("Tahrirlash", systemImage: "pencil") }
                     Button(role: .destructive) { confirmDelete = true } label: { Label("O'chirish", systemImage: "trash") }
-                } label: { Image(systemName: "ellipsis.circle") }
+                } label: { Image(systemName: "ellipsis.circle").accessibilityLabel("Amallar") }
             }
         }
         .sheet(isPresented: $showEdit) {
@@ -394,6 +406,12 @@ struct VaultDetailView: View {
         }
         .sheet(item: $zoom) { z in
             ZoomImageView(data: z.data)
+        }
+        .sheet(item: $pinFor) { pending in
+            PinVerifySheet(title: "CVV kodini ochish") { ok in
+                pinFor = nil
+                if ok { performSecret(pending.field, copy: pending.copy) }
+            }
         }
         .confirmationDialog("Yozuv butunlay o'chirilsinmi?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("O'chirish", role: .destructive) {
@@ -488,7 +506,48 @@ struct VaultDetailView: View {
         .simultaneousGesture(TapGesture().onEnded { session.touch() })
     }
 
+    /// CVV asks for Face ID (or the app PIN) every time, even when values are shown by default.
+    private func withSecretAccess(_ f: VaultField, copy: Bool) {
+        Task { @MainActor in
+            if Biometrics.available {
+                if await Biometrics.authenticateBiometric(reason: "Karta CVV kodini ko'rish") {
+                    performSecret(f, copy: copy)
+                    return
+                }
+            }
+            if PasscodeStore.isSet {
+                pinFor = PendingSecret(field: f, copy: copy)
+            } else if !Biometrics.available {
+                performSecret(f, copy: copy)
+            }
+        }
+    }
+
+    private func performSecret(_ f: VaultField, copy: Bool) {
+        session.touch()
+        if copy {
+            copyNow(f)
+            return
+        }
+        withAnimation(.snappy) { _ = cvvShown.insert(f.id) }
+        Task {
+            try? await Task.sleep(for: .seconds(20))
+            withAnimation(.snappy) { _ = cvvShown.remove(f.id) }
+        }
+    }
+
+    private func copyNow(_ f: VaultField) {
+        SecureClipboard.copy(VaultText.copyValue(f))
+        session.touch()
+        withAnimation(.snappy) { copiedID = f.id }
+        Task {
+            try? await Task.sleep(for: .seconds(1.6))
+            if copiedID == f.id { withAnimation(.snappy) { copiedID = nil } }
+        }
+    }
+
     private func display(_ f: VaultField) -> String {
+        if VaultText.isCVV(f) { return cvvShown.contains(f.id) ? f.value : VaultText.masked(f) }
         if showValues || !f.secret || revealed.contains(f.id) {
             return VaultText.isCardNumber(f) ? VaultText.grouped(f.value) : f.value
         }
@@ -499,12 +558,10 @@ struct VaultDetailView: View {
         let copied = copiedID == f.id
         return HStack(spacing: 10) {
             Button {
-                SecureClipboard.copy(VaultText.copyValue(f))
-                session.touch()
-                withAnimation(.snappy) { copiedID = f.id }
-                Task {
-                    try? await Task.sleep(for: .seconds(1.6))
-                    if copiedID == f.id { withAnimation(.snappy) { copiedID = nil } }
+                if VaultText.isCVV(f) && !cvvShown.contains(f.id) {
+                    withSecretAccess(f, copy: true)
+                } else {
+                    copyNow(f)
                 }
             } label: {
                 HStack {
@@ -523,7 +580,20 @@ struct VaultDetailView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if f.secret && !showValues {
+            if VaultText.isCVV(f) {
+                Button {
+                    if cvvShown.contains(f.id) {
+                        withAnimation(.snappy) { _ = cvvShown.remove(f.id) }
+                    } else {
+                        withSecretAccess(f, copy: false)
+                    }
+                } label: {
+                    Image(systemName: cvvShown.contains(f.id) ? "eye.slash" : "lock.open")
+                        .frame(width: 30, height: 30)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("cvvReveal")
+            } else if f.secret && !showValues {
                 Button {
                     withAnimation(.snappy) {
                         if revealed.contains(f.id) { revealed.remove(f.id) } else { revealed.insert(f.id) }
@@ -617,6 +687,9 @@ struct VaultEditor: View {
     @State private var showCamera = false
     @State private var loaded = false
     @State private var error: String?
+    @State private var showScanner = false
+    @State private var scanPhoto: PhotosPickerItem?
+    @State private var scanNote: String?
 
     var body: some View {
         NavigationStack {
@@ -626,6 +699,25 @@ struct VaultEditor: View {
                 } header: {
                     Label(kind.title, systemImage: kind.icon)
                 }
+                if VaultScanTarget(kind: kind) != nil {
+                    Section {
+                        if LiveTextScanner.isAvailable {
+                            Button { showScanner = true } label: {
+                                Label("Kamera bilan to'ldirish", systemImage: "camera.viewfinder")
+                            }
+                        }
+                        PhotosPicker(selection: $scanPhoto, matching: .images) {
+                            Label("Rasmdan o'qish", systemImage: "text.viewfinder")
+                        }
+                        if let scanNote {
+                            Text(scanNote).font(.caption).foregroundStyle(.secondary)
+                        }
+                    } footer: {
+                        Text(kind == .bankCard
+                             ? "Raqam, muddat, ism va bank o'qiladi. CVV'ni o'zingiz kiriting."
+                             : "Eng aniq natija: ID kartaning orqasidagi 3 qatorli kod yoki pasportning pastki 2 qatori (MRZ).")
+                    }
+                }
                 Section("Ma'lumotlar") {
                     ForEach($fields) { $f in
                         VStack(alignment: .leading, spacing: 4) {
@@ -634,11 +726,21 @@ struct VaultEditor: View {
                             } else {
                                 Text(f.label).font(.caption).foregroundStyle(.secondary)
                             }
-                            TextField(f.label, text: $f.value)
-                                .keyboardType(f.keyboard == "number" ? .numberPad : .default)
-                                .textInputAutocapitalization(.characters)
-                                .autocorrectionDisabled()
-                            Toggle("Yashirin ko'rsatish", isOn: $f.secret).font(.caption2)
+                            if VaultText.isCVV(f) {
+                                SecureField("3 yoki 4 raqam", text: $f.value)
+                                    .keyboardType(.numberPad)
+                                    .onChange(of: f.value) { _, v in
+                                        let d = String(v.filter(\.isNumber).prefix(4))
+                                        if d != v { $f.value.wrappedValue = d }
+                                    }
+                                    .accessibilityIdentifier("cvvField")
+                            } else {
+                                TextField(f.label, text: $f.value)
+                                    .keyboardType(f.keyboard == "number" ? .numberPad : .default)
+                                    .textInputAutocapitalization(.characters)
+                                    .autocorrectionDisabled()
+                                Toggle("Yashirin ko'rsatish", isOn: $f.secret).font(.caption2)
+                            }
                         }
                     }
                     .onDelete { fields.remove(atOffsets: $0) }
@@ -650,10 +752,10 @@ struct VaultEditor: View {
                 }
                 if kind == .bankCard {
                     Section {
-                        Label("CVV/CVC va karta PIN-kodi ataylab saqlanmaydi: telefon yoki zaxira nusxa qo'lga tushsa, ular bilan kartadan internetda to'lov qilish mumkin bo'ladi.",
-                              systemImage: "exclamationmark.shield.fill")
+                        Label("CVV shifrlangan holda faqat shu telefonda saqlanadi: ko'rish va nusxalash uchun har safar Face ID yoki PIN so'raladi, \"Hammasini nusxalash\" va zaxira nusxaga kirmaydi. Karta PIN-kodini bu yerga yozmang.",
+                              systemImage: "lock.shield.fill")
                             .font(.caption)
-                            .foregroundStyle(Palette.warning)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 Section {
@@ -713,6 +815,23 @@ struct VaultEditor: View {
                     pickerItems = []
                 }
             }
+            .fullScreenCover(isPresented: $showScanner) {
+                VaultScanSheet(kind: kind) { apply($0) }
+            }
+            .onChange(of: scanPhoto) { _, item in
+                guard let item else { return }
+                scanPhoto = nil
+                scanNote = "Rasm o'qilmoqda…"
+                Task {
+                    guard let raw = try? await item.loadTransferable(type: Data.self) else {
+                        scanNote = "Rasmni ochib bo'lmadi."
+                        return
+                    }
+                    var o = await VaultOCR.outcome(fromPhoto: raw, kind: kind)
+                    if !o.isEmpty, let jpg = ImageTools.compress(raw) { o.images = [jpg] }
+                    apply(o)
+                }
+            }
             .fullScreenCover(isPresented: $showCamera) {
                 CameraPicker { data in
                     if let data, let jpg = ImageTools.compress(data) { images.append(jpg) }
@@ -737,6 +856,33 @@ struct VaultEditor: View {
         } else {
             fields = kind.template
         }
+        // Cards saved before the CVV field existed get an empty one to fill in.
+        if kind == .bankCard && !fields.contains(where: VaultText.isCVV) {
+            let at = (fields.firstIndex { $0.label.hasPrefix("Amal qilish muddati") }).map { $0 + 1 } ?? fields.count
+            fields.insert(VaultField(label: "CVV/CVC", value: "", keyboard: "number"), at: at)
+        }
+    }
+
+    private func apply(_ o: VaultScanOutcome) {
+        guard !o.isEmpty else {
+            scanNote = "Hech narsa o'qilmadi. Yorug'roq joyda, kartani tekis ushlab qayta urinib ko'ring."
+            return
+        }
+        for f in o.fields {
+            if let i = fields.firstIndex(where: { $0.label.hasPrefix(f.label) }) {
+                fields[i].value = f.value
+            } else {
+                fields.append(VaultField(label: f.label, value: f.value, secret: false))
+            }
+        }
+        if title.trimmingCharacters(in: .whitespaces).isEmpty, let t = o.title { title = t }
+        if let e = o.expiry {
+            hasExpiry = true
+            expiry = e
+        }
+        images.append(contentsOf: o.images)
+        scanNote = "O'qildi: " + o.fields.map(\.label).joined(separator: ", ") + ". Tekshirib, saqlang."
+        Haptics.success()
     }
 
     private func save() {

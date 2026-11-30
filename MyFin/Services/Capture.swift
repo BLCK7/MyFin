@@ -148,7 +148,7 @@ enum ImageReader {
 extension ImageReader {
     /// Vision returns separate boxes for a receipt's name and price columns; put boxes that share a line
     /// back on one row (left to right, tab-separated), rows top to bottom.
-    nonisolated static func rows(_ observations: [VNRecognizedTextObservation]) -> [String] {
+    static func rows(_ observations: [VNRecognizedTextObservation]) -> [String] {
         let boxes = observations.compactMap { o -> (box: CGRect, text: String)? in
             guard let t = o.topCandidates(1).first?.string, !t.isEmpty else { return nil }
             return (o.boundingBox, t)
