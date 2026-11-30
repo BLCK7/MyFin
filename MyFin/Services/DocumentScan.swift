@@ -105,7 +105,7 @@ enum CardScan {
         var best: (y: Int, m: Int)? = nil
         let yearNow = Calendar(identifier: .gregorian).component(.year, from: now) % 100
         for t in tokens {
-            let parts = t.split(whereSeparator: { "/\\|-.".contains($0) }, omittingEmptySubsequences: false)
+            let parts = t.split(omittingEmptySubsequences: false, whereSeparator: { "/\\|-.".contains($0) })
             guard parts.count == 2,
                   let mm = OCRFix.digitToken(parts[0].suffix(2)), mm.count == 2,
                   let yyRaw = OCRFix.digitToken(parts[1].prefix(4)), yyRaw.count == 2 || yyRaw.count == 4,
