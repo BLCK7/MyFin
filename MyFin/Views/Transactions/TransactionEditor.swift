@@ -65,12 +65,12 @@ struct TransactionEditor: View {
                     AmountField(title: "0", text: $amountText, currency: currency)
                 }
 
+                // Right under the amount, so the number pad never hides the shop and the note.
+                if kind != .transfer { details }
+
                 Section(kind == .transfer ? "Qayerdan" : "Hisob") {
                     accountPicker(selection: $accountID, exclude: nil)
                 }
-
-                // Right under the amount, so the number pad never hides the shop and the note.
-                if kind != .transfer { details }
 
                 if kind == .transfer {
                     Section("Qayerga") {

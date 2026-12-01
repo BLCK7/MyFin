@@ -259,7 +259,10 @@ struct SavingsMoveSheet: View {
             note = e.note
             date = e.date
         } else {
-            accountID = active.first(where: { $0.kind == .cash })?.id ?? active.first?.id
+            // Saving usually comes from the account with the most money; taking out goes to cash.
+            accountID = deposit
+                ? active.max { rates.convert($0.balance, from: $0.currency, to: base) < rates.convert($1.balance, from: $1.currency, to: base) }?.id
+                : (active.first(where: { $0.kind == .cash })?.id ?? active.first?.id)
             currency = account?.currency ?? base
         }
     }
@@ -281,6 +284,8 @@ struct KeyboardAware: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollDismissesKeyboard(.immediately)
+            // With the keyboard up, a swipe went to the sheet instead of the form, so nothing scrolled.
+            .presentationContentInteraction(.scrolls)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()

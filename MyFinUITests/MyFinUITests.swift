@@ -331,10 +331,11 @@ final class MyFinUITests: XCTestCase {
                     XCTAssertLessThan(f.frame.maxY, kb.frame.minY + 1, "\(prefix) maydoni raqam klaviaturasi ostida qoldi")
                 }
             }
-            // Scrolling while the pad is open should close it (diagnostic screenshot).
+            // Scrolling while the pad is open closes it, so everything below is reachable.
             app.swipeUp()
             sleep(1)
             shot("new-tx-after-swipe")
+            XCTAssertFalse(app.keyboards.firstMatch.exists, "Aylantirganda raqam klaviaturasi yopilmadi")
             hideKeyboard()
         }
         tap(button("Saqlash"), "Saqlash")
