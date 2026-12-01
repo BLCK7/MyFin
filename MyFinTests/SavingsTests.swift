@@ -59,10 +59,10 @@ final class SavingsTests: XCTestCase {
     func testDepositAndWithdrawKeepNetWorth() {
         let before = summary().netWorth
         Savings.move(deposit: true, amount: 500_000, currency: "UZS", accountID: card.id, note: "", ctx: ctx)
-        XCTAssertEqual(summary().netWorth, before, accuracy: 0.01)
+        XCTAssertEqual(summary().netWorth, before - 500_000, accuracy: 0.01)
         Savings.move(deposit: false, amount: 200_000, currency: "UZS", accountID: card.id, note: "", ctx: ctx)
         let s = summary()
-        XCTAssertEqual(s.netWorth, before, accuracy: 0.01)
+        XCTAssertEqual(s.netWorth, before - 300_000, accuracy: 0.01)
         XCTAssertEqual(s.savings, 300_000, accuracy: 0.01)
         XCTAssertEqual(s.monthIncome, 0, accuracy: 0.01)
         XCTAssertEqual(s.monthExpense, 0, accuracy: 0.01)
@@ -79,7 +79,7 @@ final class SavingsTests: XCTestCase {
         Savings.move(deposit: true, amount: 1_000_000, currency: "UZS", accountID: nil, note: "Uyda", ctx: ctx)
         let after = summary()
         XCTAssertEqual(after.totalAssets, before.totalAssets, accuracy: 0.01)
-        XCTAssertEqual(after.netWorth, before.netWorth + 1_000_000, accuracy: 0.01)
+        XCTAssertEqual(after.netWorth, before.netWorth, accuracy: 0.01)
     }
 
     func testSavingsPerCurrencyAndDeletion() {

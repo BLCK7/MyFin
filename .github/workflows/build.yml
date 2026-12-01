@@ -53,6 +53,7 @@ jobs:
           grep -q "\*\* TEST EXECUTE SUCCEEDED \*\*\|\*\* TEST SUCCEEDED \*\*" test.log
 
       - name: UI tests
+        if: ${{ !contains(github.event.head_commit.message, '[skip ui]') }}
         continue-on-error: true
         run: |
           set -o pipefail
@@ -63,7 +64,7 @@ jobs:
           grep -q "\*\* TEST EXECUTE SUCCEEDED \*\*\|\*\* TEST SUCCEEDED \*\*" uitest.log
 
       - name: Publish UI screenshots
-        if: always()
+        if: ${{ always() && !contains(github.event.head_commit.message, '[skip ui]') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

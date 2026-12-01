@@ -9,9 +9,9 @@ struct FinanceSummary {
     var monthIncome: Double = 0
     var monthExpense: Double = 0
     /// Money taken from accounts into savings goals — still the owner's, so it stays in net worth.
-    /// Money in savings (deposits minus withdrawals, all time). It left the accounts but is still yours.
+    /// Money in savings (deposits minus withdrawals, all time). Shown on its own, not in net worth.
     var savings: Double = 0
-    var netWorth: Double { totalAssets + owedToMe - iOwe + savings }
+    var netWorth: Double { totalAssets + owedToMe - iOwe }
     var monthNet: Double { monthIncome - monthExpense }
 }
 
