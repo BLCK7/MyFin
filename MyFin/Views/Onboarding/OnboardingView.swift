@@ -458,6 +458,7 @@ struct DraftCardForm: View {
                     ColorSwatchPicker(selection: $color)
                 }
             }
+            .keyboardAware()
             .navigationTitle("Karta qo'shish")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -511,6 +512,7 @@ struct DraftDebtForm: View {
                     if hasDue { DatePicker("Sana", selection: $due, displayedComponents: .date) }
                 }
             }
+            .keyboardAware()
             .navigationTitle("Qarz qo'shish")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

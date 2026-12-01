@@ -377,6 +377,7 @@ struct AccountEditor: View {
                     }
                 }
             }
+            .keyboardAware()
             .navigationTitle(existing == nil ? "Yangi hisob" : "Hisobni tahrirlash")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

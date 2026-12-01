@@ -19,6 +19,8 @@ struct MonthlyReportData {
     var topMerchants: [MerchantTotal] = []
     var biggest: [FinTransaction] = []
     var count = 0
+    /// Put into savings minus taken out, this month.
+    var saved: Double = 0
     var previousExpense: Double = 0
     var previousIncome: Double = 0
     var days = 30
@@ -70,6 +72,8 @@ enum Reports {
                 continue
             }
             guard t.date >= start && t.date < end else { continue }
+            if t.isSavingsDeposit { r.saved += v }
+            if t.isSavingsWithdrawal { r.saved -= v }
             if t.countsAsExpense {
                 r.expense += v
                 r.count += 1

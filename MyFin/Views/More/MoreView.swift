@@ -3,7 +3,8 @@ import SwiftData
 
 struct MoreView: View {
     @Query private var budgets: [Budget]
-    @Query private var goals: [Goal]
+    @Query private var transactions: [FinTransaction]
+    @AppStorage("baseCurrency") private var base = "UZS"
     @Query private var recurring: [RecurringPayment]
     @Environment(RateStore.self) private var rates
     @Environment(AppRouter.self) private var router
@@ -15,7 +16,8 @@ struct MoreView: View {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                         tile("Tahlil", "chart.bar.xaxis", "#7C8CFF", "Oylik dinamika") { AnalyticsView() }
                         tile("Limitlar", "gauge.with.dots.needle.67percent", "#F59E0B", "Oylik va haftalik") { BudgetsView() }
-                        tile("Maqsadlar", "target", "#8B5CF6", "\(goals.count) ta maqsad") { GoalsView() }
+                        tile("Jamg'arma", "tray.full.fill", "#7C3AED",
+                             Money.format(Savings.balance(transactions, rates: rates, base: base).total, base)) { SavingsView() }
                         tile("Doimiy to'lovlar", "repeat.circle.fill", "#06B6D4", "\(recurring.count) ta to'lov") { RecurringView() }
                         tile("Kategoriyalar", "square.grid.3x3.fill", "#EC4899", "Tahrirlash") { CategoriesView() }
                         tile("Valyuta kurslari", "dollarsign.arrow.circlepath", "#10B981", "USD \(Money.number(rates.rate("USD"), decimals: 0))") { RatesView() }

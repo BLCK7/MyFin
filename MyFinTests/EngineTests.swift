@@ -53,7 +53,7 @@ final class EngineTests: XCTestCase {
         let s = summary()
         XCTAssertEqual(s.monthExpense, 40_000, accuracy: 0.01)
         XCTAssertEqual(s.monthIncome, 3_000_000, accuracy: 0.01)
-        XCTAssertEqual(s.goalReserve, 100_000, accuracy: 0.01)
+        XCTAssertEqual(s.savings, 100_000, accuracy: 0.01)
         // Assets: card 1 000 000 − 40 000 + 3 000 000 + 300 000; cash 500 000 − 200 000 − 100 000.
         XCTAssertEqual(s.totalAssets, 4_260_000 + 200_000, accuracy: 0.01)
         // Lending, borrowing and saving for a goal do not change net worth.

@@ -305,6 +305,18 @@ final class MyFinUITests: XCTestCase {
         }
         tap(texts("Kafe va restoran"), "Kafe kategoriyasi")
         shot("new-tx-filled")
+        // The number pad must not cover the fields at the bottom: scroll down while it is open.
+        let kb = app.keyboards.firstMatch
+        if kb.exists {
+            XCTAssertTrue(app.buttons["Tayyor"].exists, "Klaviaturada “Tayyor” tugmasi yo'q")
+            for _ in 0..<3 { app.swipeUp() }
+            sleep(1)
+            shot("new-tx-keyboard-bottom")
+            let date = app.staticTexts["Sana"]
+            if kb.exists && date.exists {
+                XCTAssertLessThan(date.frame.maxY, kb.frame.minY + 1, "Sana maydoni klaviatura ostida qolib ketdi")
+            }
+        }
         tap(button("Saqlash"), "Saqlash")
         sleep(2)
         tab("Operatsiyalar")
@@ -331,7 +343,7 @@ final class MyFinUITests: XCTestCase {
         launchDemo()
         tab("Ko'proq")
         shot("more")
-        for title in ["Tahlil", "Limitlar", "Maqsadlar", "Doimiy to'lovlar", "Kategoriyalar", "Valyuta kurslari"] {
+        for title in ["Tahlil", "Limitlar", "Jamg'arma", "Doimiy to'lovlar", "Kategoriyalar", "Valyuta kurslari"] {
             if tap(texts(title), title) {
                 sleep(1)
                 shot(title.replacingOccurrences(of: " ", with: "_").replacingOccurrences(of: "'", with: ""))
@@ -455,6 +467,40 @@ final class MyFinUITests: XCTestCase {
         shot("after-account-delete")
         XCTAssertFalse(visible("•••• 7675"), "Hisob o'chmadi")
         XCTAssertTrue(app.tabBars.firstMatch.exists, "Hisob o'chirilgandan keyin ilova yopildi")
+    }
+
+    func test08Savings() {
+        prefix = "h-savings"
+        launchDemo()
+        let strip = app.buttons["savingsStrip"]
+        XCTAssertTrue(strip.waitForExistence(timeout: 8), "Bosh ekranda jamg'arma kartasi yo'q")
+        shot("home")
+        tap(strip, "Jamg'arma kartasi")
+        sleep(2)
+        shot("savings")
+        XCTAssertTrue(visible("1 050 000"), "Jamg'arma jami 1 050 000 bo'lishi kerak")
+
+        tap(app.buttons["savingsDeposit"], "Qo'shish")
+        sleep(1)
+        let amount = app.textFields.firstMatch
+        if amount.waitForExistence(timeout: 4) { amount.tap(); amount.typeText("200000") }
+        shot("deposit-sheet")
+        tap(button("Saqlash"), "Saqlash")
+        sleep(2)
+        XCTAssertTrue(visible("1 250 000"), "Qo'shilgandan keyin jami 1 250 000 bo'lishi kerak")
+
+        tap(app.buttons["savingsWithdraw"], "Olish")
+        sleep(1)
+        let out = app.textFields.firstMatch
+        if out.waitForExistence(timeout: 4) { out.tap(); out.typeText("100000") }
+        shot("withdraw-sheet")
+        tap(button("Saqlash"), "Saqlash")
+        sleep(2)
+        XCTAssertTrue(visible("1 150 000"), "Olingandan keyin jami 1 150 000 bo'lishi kerak")
+        shot("savings-after")
+        app.swipeUp()
+        sleep(1)
+        shot("savings-history")
     }
 
     func test07MonthlyReport() {

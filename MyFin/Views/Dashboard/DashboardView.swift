@@ -45,6 +45,11 @@ struct DashboardView: View {
                         .appearAnimation(0)
                     MonthCard(summary: summary, base: base)
                         .appearAnimation(1)
+                    NavigationLink { SavingsView() } label: {
+                        SavingsStrip(total: summary.savings, base: base)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("savingsStrip")
                     ReviewInboxCard(items: pending, accounts: accounts, categories: categories,
                                     onSelect: { editing = $0 },
                                     onClearAll: {
@@ -130,6 +135,26 @@ private struct NetWorthCard: View {
                     StatPill(title: "Qarzlarim", value: summary.iOwe, currency: base, color: Palette.expense, icon: "arrow.up.forward")
                     StatPill(title: "Haqlarim", value: summary.owedToMe, currency: base, color: Palette.income, icon: "arrow.down.backward")
                 }
+            }
+        }
+    }
+}
+
+private struct SavingsStrip: View {
+    let total: Double
+    let base: String
+
+    var body: some View {
+        GlassCard(padding: 14, tint: Color(hex: "#7C3AED")) {
+            HStack(spacing: 12) {
+                IconBadge(icon: "tray.full.fill", color: Color(hex: "#7C3AED"), size: 38)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Jamg'arma").font(.subheadline.weight(.semibold))
+                    Text("Qo'shish, olish va tarix").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                AmountText(value: total, currency: base, font: .headline)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
             }
         }
     }

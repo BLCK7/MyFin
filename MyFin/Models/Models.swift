@@ -90,8 +90,15 @@ final class FinTransaction {
 
     /// Real income / spending. Transfers, debt principal and money set aside for goals only move money between
     /// the owner's own pots, so they stay out of income, expense, category and limit totals.
-    var countsAsIncome: Bool { kind == .income && source != .debt && source != .goal }
-    var countsAsExpense: Bool { kind == .expense && source != .debt && source != .goal }
+    /// Money put into savings: an expense in the "Jamg'arma" category (or an old goal contribution).
+    var isSavingsDeposit: Bool { kind == .expense && (source == .goal || categoryName == "Jamg'arma") }
+    /// Money taken out of savings back into an account.
+    var isSavingsWithdrawal: Bool { kind == .income && categoryName == "Jamg'armadan" }
+    var isSavings: Bool { isSavingsDeposit || isSavingsWithdrawal }
+
+    /// Debts and savings move money that is still yours: they are not income or spending.
+    var countsAsIncome: Bool { kind == .income && source != .debt && source != .goal && !isSavingsWithdrawal }
+    var countsAsExpense: Bool { kind == .expense && source != .debt && !isSavingsDeposit }
 
     var title: String {
         if !merchant.isEmpty { return merchant }

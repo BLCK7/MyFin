@@ -222,6 +222,7 @@ struct DebtEditor: View {
                     TextField("Izoh", text: $note, axis: .vertical)
                 }
             }
+            .keyboardAware()
             .navigationTitle(existing == nil ? "Yangi qarz" : "Qarzni tahrirlash")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -454,6 +455,7 @@ struct DebtPaymentSheet: View {
                     Text(debt.direction == .iOwe ? "Tanlangan hisobdan chiqim yoziladi." : "Tanlangan hisobga kirim yoziladi.")
                 }
             }
+            .keyboardAware()
             .navigationTitle(debt.direction == .iOwe ? "Qarz to'lash" : "Qarz qabul qilish")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

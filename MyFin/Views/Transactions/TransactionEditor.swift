@@ -83,8 +83,17 @@ struct TransactionEditor: View {
                         }
                     }
                 } else {
-                    Section("Kategoriya") {
+                    Section {
                         CategoryGrid(categories: kindCategories, selection: $category)
+                    } header: {
+                        Text("Kategoriya")
+                    } footer: {
+                        if kind == .expense && category == SeedData.goalCategory {
+                            Label("Bu pul jamg'armaga qo'shiladi va chiqim hisoblanmaydi. Ko'rish: Ko'proq → Jamg'arma.",
+                                  systemImage: "tray.and.arrow.down.fill")
+                        } else if kind == .income && category == SeedData.savingsOutCategory {
+                            Label("Bu pul jamg'armadan olinadi va kirim hisoblanmaydi.", systemImage: "tray.and.arrow.up.fill")
+                        }
                     }
                 }
 
@@ -123,6 +132,7 @@ struct TransactionEditor: View {
                     }
                 }
             }
+            .keyboardAware()
             .navigationTitle(existing == nil ? "Yangi operatsiya" : "Tahrirlash")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

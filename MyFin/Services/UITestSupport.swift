@@ -86,6 +86,8 @@ enum UITestSupport {
         let goal = Goal(name: "Yangi telefon", icon: "iphone", colorHex: "#8B5CF6", target: 5_000_000)
         ctx.insert(goal)
         FinanceEngine.contribute(to: goal, amount: 50_000, accountID: cash.id, ctx: ctx)
+        Savings.move(deposit: true, amount: 1_000_000, currency: "UZS", accountID: nil, note: "Uydagi jamg'arma",
+                     date: Calendar.current.date(byAdding: .day, value: -40, to: Date()) ?? Date(), ctx: ctx)
         let internet = RecurringPayment(name: "Internet", amount: 100_000, accountID: humo.id,
                                         categoryName: "Aloqa va internet", dayOfMonth: 5)
         internet.reminder = false

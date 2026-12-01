@@ -151,6 +151,15 @@ struct MonthlyReportView: View {
                     AmountText(value: r.net, currency: base, font: .headline, signed: true,
                                color: r.net >= 0 ? Palette.income : Palette.expense)
                 }
+                if abs(r.saved) >= 0.01 {
+                    HStack {
+                        Label(r.saved >= 0 ? "Jamg'armaga qo'shildi" : "Jamg'armadan olindi", systemImage: "tray.full.fill")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        AmountText(value: abs(r.saved), currency: base, font: .caption.weight(.semibold),
+                                   color: Color(hex: "#7C3AED"))
+                    }
+                }
                 HStack {
                     Text("Kuniga o'rtacha chiqim").font(.caption).foregroundStyle(.secondary)
                     Spacer()

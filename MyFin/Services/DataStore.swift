@@ -33,6 +33,7 @@ enum SeedData {
     static let debtPaymentCategory = "Qarz to'lovi"
     static let debtReturnCategory = "Qarz qaytdi"
     static let goalCategory = "Jamg'arma"
+    static let savingsOutCategory = "Jamg'armadan"
 
     static let categories: [CategorySeed] = [
         CategorySeed(name: "Oziq-ovqat", icon: "cart.fill", color: "#22C55E", kind: .expense,
@@ -62,7 +63,7 @@ enum SeedData {
         CategorySeed(name: "O'tkazmalar", icon: "arrow.left.arrow.right", color: "#64748B", kind: .expense,
                      keywords: "perevod,p2p,o'tkazma,otkazma,payme,click,uzum,paynet"),
         CategorySeed(name: debtPaymentCategory, icon: "arrow.uturn.left.circle.fill", color: "#FB7185", kind: .expense, keywords: ""),
-        CategorySeed(name: goalCategory, icon: "target", color: "#7C3AED", kind: .expense, keywords: ""),
+        CategorySeed(name: goalCategory, icon: "tray.and.arrow.down.fill", color: "#7C3AED", kind: .expense, keywords: ""),
         CategorySeed(name: "Boshqa xarajat", icon: "ellipsis.circle.fill", color: "#94A3B8", kind: .expense, keywords: ""),
         CategorySeed(name: "Maosh", icon: "briefcase.fill", color: "#10B981", kind: .income,
                      keywords: "zarplata,maosh,oylik,salary,ish haqi,avans"),
@@ -76,6 +77,10 @@ enum SeedData {
     ]
 
     static let feeCategory = "Bank komissiyasi"
+
+    static let v5Categories: [CategorySeed] = [
+        CategorySeed(name: savingsOutCategory, icon: "tray.and.arrow.up.fill", color: "#7C3AED", kind: .income, keywords: "")
+    ]
 
     static let v3Categories: [CategorySeed] = [
         CategorySeed(name: feeCategory, icon: "percent", color: "#F59E0B", kind: .expense,
@@ -98,11 +103,11 @@ enum SeedData {
         let existing = (try? ctx.fetch(FetchDescriptor<FinCategory>())) ?? []
         let defaults = UserDefaults.standard
         if existing.isEmpty {
-            for (i, c) in (categories + v2Categories + v3Categories).enumerated() {
+            for (i, c) in (categories + v2Categories + v3Categories + v5Categories).enumerated() {
                 ctx.insert(FinCategory(name: c.name, icon: c.icon, colorHex: c.color, kind: c.kind,
                                        keywords: c.keywords, sortOrder: i, isSystem: true))
             }
-            defaults.set(4, forKey: "seedVersion")
+            defaults.set(5, forKey: "seedVersion")
             try? ctx.save()
             return
         }
@@ -137,6 +142,19 @@ enum SeedData {
             let all = (try? ctx.fetch(FetchDescriptor<FinCategory>())) ?? []
             for c in all where c.name == "Obunalar" && c.icon == "repeat" { c.icon = "play.rectangle.fill" }
             defaults.set(4, forKey: "seedVersion")
+            try? ctx.save()
+        }
+        if defaults.integer(forKey: "seedVersion") < 5 {
+            // Savings replace goals: a withdrawal category, and the deposit one stops looking like a target.
+            let all = (try? ctx.fetch(FetchDescriptor<FinCategory>())) ?? []
+            var order = (all.map(\.sortOrder).max() ?? 0) + 1
+            for c in v5Categories where !all.contains(where: { $0.name == c.name }) {
+                ctx.insert(FinCategory(name: c.name, icon: c.icon, colorHex: c.color, kind: c.kind,
+                                       keywords: c.keywords, sortOrder: order, isSystem: true))
+                order += 1
+            }
+            for c in all where c.name == goalCategory && c.icon == "target" { c.icon = "tray.and.arrow.down.fill" }
+            defaults.set(5, forKey: "seedVersion")
             try? ctx.save()
         }
     }

@@ -799,6 +799,7 @@ struct VaultEditor: View {
                     Text(error).foregroundStyle(Palette.expense)
                 }
             }
+            .keyboardAware()
             .navigationTitle(existing == nil ? "Yangi yozuv" : "Tahrirlash")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

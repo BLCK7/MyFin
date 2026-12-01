@@ -133,6 +133,7 @@ struct RecurringEditor: View {
                     }
                 }
             }
+            .keyboardAware()
             .navigationTitle(existing == nil ? "Yangi doimiy to'lov" : "Doimiy to'lov")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -305,6 +306,7 @@ struct CategoryEditor: View {
                     }
                 }
             }
+            .keyboardAware()
             .navigationTitle(existing == nil ? "Yangi kategoriya" : "Kategoriya")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

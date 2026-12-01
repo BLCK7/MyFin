@@ -9,8 +9,9 @@ struct FinanceSummary {
     var monthIncome: Double = 0
     var monthExpense: Double = 0
     /// Money taken from accounts into savings goals — still the owner's, so it stays in net worth.
-    var goalReserve: Double = 0
-    var netWorth: Double { totalAssets + owedToMe - iOwe + goalReserve }
+    /// Money in savings (deposits minus withdrawals, all time). It left the accounts but is still yours.
+    var savings: Double = 0
+    var netWorth: Double { totalAssets + owedToMe - iOwe + savings }
     var monthNet: Double { monthIncome - monthExpense }
 }
 
@@ -53,9 +54,8 @@ enum FinanceEngine {
         }
         let cal = Calendar.current
         for t in transactions {
-            if t.source == .goal && t.kind == .expense && t.balanceApplied {
-                s.goalReserve += rates.convert(t.amount, from: t.currency, to: base)
-            }
+            if t.isSavingsDeposit { s.savings += rates.convert(t.amount, from: t.currency, to: base) }
+            if t.isSavingsWithdrawal { s.savings -= rates.convert(t.amount, from: t.currency, to: base) }
             guard cal.isDate(t.date, equalTo: month, toGranularity: .month) else { continue }
             let v = rates.convert(t.amount, from: t.currency, to: base)
             if t.countsAsIncome { s.monthIncome += v }

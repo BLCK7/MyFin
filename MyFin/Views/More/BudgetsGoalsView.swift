@@ -215,6 +215,7 @@ struct BudgetEditor: View {
                     }
                 }
             }
+            .keyboardAware()
             .navigationTitle(existing == nil ? "Yangi limit" : "Limit")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -412,6 +413,7 @@ struct GoalEditor: View {
                     }
                 }
             }
+            .keyboardAware()
             .navigationTitle(existing == nil ? "Yangi maqsad" : "Maqsad")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -486,6 +488,7 @@ struct GoalContributionSheet: View {
                     Text("Hisob tanlansa, undan “Jamg'arma” chiqimi yoziladi.")
                 }
             }
+            .keyboardAware()
             .navigationTitle(goal.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
