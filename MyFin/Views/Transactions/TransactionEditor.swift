@@ -69,6 +69,9 @@ struct TransactionEditor: View {
                     accountPicker(selection: $accountID, exclude: nil)
                 }
 
+                // Right under the amount, so the number pad never hides the shop and the note.
+                if kind != .transfer { details }
+
                 if kind == .transfer {
                     Section("Qayerga") {
                         accountPicker(selection: $toAccountID, exclude: accountID)
@@ -97,13 +100,7 @@ struct TransactionEditor: View {
                     }
                 }
 
-                Section("Tafsilotlar") {
-                    if kind != .transfer {
-                        TextField(kind == .income ? "Kimdan / manba" : "Do'kon yoki xizmat", text: $merchant)
-                    }
-                    TextField("Izoh: nima uchun? (masalan, tushlik, onamga)", text: $note, axis: .vertical)
-                    DatePicker("Sana", selection: $date)
-                }
+                if kind == .transfer { details }
 
                 if let src = existing?.source ?? prefill?.source, src != .manual {
                     let raw = existing?.rawText ?? prefill?.rawText ?? ""
@@ -165,6 +162,16 @@ struct TransactionEditor: View {
             }
         }
         .presentationDetents([.large])
+    }
+
+    private var details: some View {
+        Section("Tafsilotlar") {
+            if kind != .transfer {
+                TextField(kind == .income ? "Kimdan / manba" : "Do'kon yoki xizmat", text: $merchant)
+            }
+            TextField("Izoh: nima uchun? (masalan, tushlik, onamga)", text: $note, axis: .vertical)
+            DatePicker("Sana", selection: $date)
+        }
     }
 
     @ViewBuilder

@@ -317,20 +317,25 @@ final class MyFinUITests: XCTestCase {
         hideKeyboard()
         tap(texts("Kafe va restoran"), "Kafe kategoriyasi")
         shot("new-tx-filled")
-        // With the number pad open, scrolling down must reach the fields at the bottom.
+        // With the number pad open, the shop and note fields stay above it.
         amount.tap()
         sleep(1)
         let kb = app.keyboards.firstMatch
         if kb.exists {
             shot("new-tx-keyboard")
-            for _ in 0..<3 { app.swipeUp() }
-            sleep(1)
-            shot("new-tx-keyboard-bottom")
-            let date = app.staticTexts["Sana"]
-            XCTAssertTrue(date.exists && date.isHittable, "Sana maydoniga yetib bo'lmadi")
-            if kb.exists && date.exists {
-                XCTAssertLessThan(date.frame.maxY, kb.frame.minY + 1, "Sana maydoni klaviatura ostida qolib ketdi")
+            for prefix in ["Do'kon", "Izoh"] {
+                let f = app.descendants(matching: .any)
+                    .matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", prefix)).firstMatch
+                XCTAssertTrue(f.exists, "\(prefix) maydoni topilmadi")
+                if f.exists {
+                    XCTAssertLessThan(f.frame.maxY, kb.frame.minY + 1, "\(prefix) maydoni raqam klaviaturasi ostida qoldi")
+                }
             }
+            // Scrolling while the pad is open should close it (diagnostic screenshot).
+            app.swipeUp()
+            sleep(1)
+            shot("new-tx-after-swipe")
+            hideKeyboard()
         }
         tap(button("Saqlash"), "Saqlash")
         sleep(2)

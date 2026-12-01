@@ -34,6 +34,7 @@ struct GlassCard<Content: View>: View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect(cornerRadius: radius))
             .glassEffect(glass, in: .rect(cornerRadius: radius))
     }
 
