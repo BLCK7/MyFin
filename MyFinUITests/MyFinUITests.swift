@@ -405,7 +405,12 @@ final class MyFinUITests: XCTestCase {
         tap(texts("Sozlamalar"), "Sozlamalar")
         sleep(1)
         tap(buttons("Hozir qulflash"), "Hozir qulflash")
-        sleep(2)
+        if !app.buttons["0"].waitForExistence(timeout: 4) {
+            print("DEBUG lock not shown, retrying\n\(app.debugDescription.prefix(6000))")
+            tap(buttons("Hozir qulflash"), "Hozir qulflash (2)")
+            _ = app.buttons["0"].waitForExistence(timeout: 4)
+        }
+        sleep(1)
         shot("lock-screen")
         XCTAssertTrue(buttons("PIN-kodni unutdingizmi?").firstMatch.exists, "PIN tiklash tugmasi yo'q")
         typePIN("000000")
