@@ -68,6 +68,10 @@ struct RootView: View {
         .task {
             SeedData.seedIfNeeded(context)
             UITestSupport.seedDemo(context)
+            if !onboarded && !UserDefaults.standard.bool(forKey: "installMarker") {
+                PasscodeStore.clear()
+            }
+            UserDefaults.standard.set(true, forKey: "installMarker")
             pinSet = PasscodeStore.isSet
             Notifier.registerReviewCategories(context)
             Reports.generateIfNeeded(ctx: context)

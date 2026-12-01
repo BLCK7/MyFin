@@ -116,11 +116,38 @@ struct LockScreen: View {
     @State private var message = ""
     @State private var lockedUntil: Date? = PasscodeStore.lockoutUntil
     @State private var biometricRunning = false
+    @State private var resetting = false
     var autoBiometric = true
 
-    private let length = PasscodeStore.length
+    @State private var length = PasscodeStore.length
 
     var body: some View {
+        if resetting {
+            PasscodeSetupView(mode: .create, onComplete: {
+                length = PasscodeStore.length
+                resetting = false
+                withAnimation(.smooth(duration: 0.35)) { lock.unlock() }
+            }, onCancel: { resetting = false })
+        } else {
+            lockBody
+        }
+    }
+
+    /// Forgotten PIN: the phone's own Face ID or passcode proves the owner, then a new PIN is set.
+    private func forgot() {
+        Task {
+            if await Biometrics.deviceOwner(reason: "MyFin PIN-kodini tiklash") {
+                PasscodeStore.resetFailures()
+                lockedUntil = nil
+                entered = ""
+                resetting = true
+            } else {
+                message = "Tiklash uchun iPhone paroli yoki Face ID kerak."
+            }
+        }
+    }
+
+    private var lockBody: some View {
         ZStack {
             AppBackground()
             VStack(spacing: 22) {
@@ -143,7 +170,9 @@ struct LockScreen: View {
                           disabled: lockedUntil != nil,
                           onDigit: append, onDelete: deleteLast,
                           onBiometric: { Task { await biometric() } })
-                    .padding(.bottom, 36)
+                Button("PIN-kodni unutdingizmi?", action: forgot)
+                    .font(.footnote.weight(.semibold))
+                    .padding(.bottom, 24)
             }
             .padding(.horizontal, 24)
         }
@@ -274,6 +303,19 @@ struct PasscodeSetupView: View {
                     .font(.footnote)
                     .foregroundStyle(error ? Palette.expense : Color.secondary)
                     .frame(height: 20)
+                if stage == .current {
+                    Button("Joriy PIN-kodni unutdingizmi?") {
+                        Task {
+                            if await Biometrics.deviceOwner(reason: "MyFin PIN-kodini tiklash") {
+                                PasscodeStore.resetFailures()
+                                advance(to: .new)
+                            } else {
+                                fail("Tiklash uchun iPhone paroli yoki Face ID kerak.")
+                            }
+                        }
+                    }
+                    .font(.footnote.weight(.semibold))
+                }
                 if stage == .new {
                     Picker("Uzunlik", selection: $length) {
                         Text("4 raqam").tag(4)

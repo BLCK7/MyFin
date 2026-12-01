@@ -105,6 +105,15 @@ enum Biometrics {
         }
     }
 
+    /// Face ID / Touch ID or the iPhone passcode — proof that this is the phone's owner. Fails when the phone
+    /// itself has no passcode, so a forgotten app PIN cannot be reset without any check.
+    static func deviceOwner(reason: String) async -> Bool {
+        let ctx = LAContext()
+        var error: NSError?
+        guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { return false }
+        return (try? await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
+    }
+
     static func authenticate(reason: String) async -> Bool {
         let ctx = LAContext()
         var error: NSError?

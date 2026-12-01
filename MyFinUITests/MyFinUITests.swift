@@ -407,6 +407,7 @@ final class MyFinUITests: XCTestCase {
         tap(buttons("Hozir qulflash"), "Hozir qulflash")
         sleep(2)
         shot("lock-screen")
+        XCTAssertTrue(buttons("PIN-kodni unutdingizmi?").firstMatch.exists, "PIN tiklash tugmasi yo'q")
         typePIN("000000")
         sleep(1)
         shot("lock-wrong-pin")
