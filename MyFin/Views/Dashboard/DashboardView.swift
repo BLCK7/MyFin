@@ -16,6 +16,7 @@ struct DashboardView: View {
     @AppStorage("hideAmounts") private var hide = false
     @State private var editing: FinTransaction?
     @State private var showNotices = false
+    @State private var showSavings = false
     @Environment(\.modelContext) private var context
 
     private var activeAccounts: [Account] { accounts.filter { !$0.isArchived } }
@@ -45,7 +46,7 @@ struct DashboardView: View {
                         .appearAnimation(0)
                     MonthCard(summary: summary, base: base)
                         .appearAnimation(1)
-                    NavigationLink { SavingsView() } label: {
+                    Button { showSavings = true } label: {
                         SavingsStrip(total: summary.savings, base: base)
                     }
                     .buttonStyle(.plain)
@@ -97,6 +98,7 @@ struct DashboardView: View {
                 }
             }
             .navigationDestination(isPresented: $showNotices) { NoticesView() }
+            .navigationDestination(isPresented: $showSavings) { SavingsView() }
             .refreshable { await rates.refresh() }
             .sheet(item: $editing) { tx in
                 TransactionEditor(existing: tx)

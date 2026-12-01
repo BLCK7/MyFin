@@ -123,6 +123,12 @@ final class MyFinUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", label))
     }
 
+    /// Closes the number pad / keyboard with the "Tayyor" key above it.
+    private func hideKeyboard() {
+        let done = app.buttons["Tayyor"]
+        if done.exists && done.isHittable { done.tap(); sleep(1) }
+    }
+
     private func visible(_ label: String) -> Bool {
         let q = texts(label)
         for i in 0..<min(q.count, 25) where q.element(boundBy: i).isHittable { return true }
@@ -218,7 +224,9 @@ final class MyFinUITests: XCTestCase {
             let fields = app.textFields
             if fields.count > 2 {
                 fields.element(boundBy: 1).tap(); fields.element(boundBy: 1).typeText("TBC")
+                hideKeyboard()
                 fields.element(boundBy: 2).tap(); fields.element(boundBy: 2).typeText("7758")
+                hideKeyboard()
             }
             shot("card-form-filled")
             if exactButtons("Qo'shish").firstMatch.exists { exactButtons("Qo'shish").firstMatch.tap() } else { closeSheet() }
@@ -303,16 +311,23 @@ final class MyFinUITests: XCTestCase {
             amount.tap()
             amount.typeText("12500")
         }
+        if app.keyboards.firstMatch.exists {
+            XCTAssertTrue(app.buttons["Tayyor"].exists, "Klaviaturada “Tayyor” tugmasi yo'q")
+        }
+        hideKeyboard()
         tap(texts("Kafe va restoran"), "Kafe kategoriyasi")
         shot("new-tx-filled")
-        // The number pad must not cover the fields at the bottom: scroll down while it is open.
+        // With the number pad open, scrolling down must reach the fields at the bottom.
+        amount.tap()
+        sleep(1)
         let kb = app.keyboards.firstMatch
         if kb.exists {
-            XCTAssertTrue(app.buttons["Tayyor"].exists, "Klaviaturada “Tayyor” tugmasi yo'q")
+            shot("new-tx-keyboard")
             for _ in 0..<3 { app.swipeUp() }
             sleep(1)
             shot("new-tx-keyboard-bottom")
             let date = app.staticTexts["Sana"]
+            XCTAssertTrue(date.exists && date.isHittable, "Sana maydoniga yetib bo'lmadi")
             if kb.exists && date.exists {
                 XCTAssertLessThan(date.frame.maxY, kb.frame.minY + 1, "Sana maydoni klaviatura ostida qolib ketdi")
             }
@@ -484,6 +499,7 @@ final class MyFinUITests: XCTestCase {
         sleep(1)
         let amount = app.textFields.firstMatch
         if amount.waitForExistence(timeout: 4) { amount.tap(); amount.typeText("200000") }
+        hideKeyboard()
         shot("deposit-sheet")
         tap(button("Saqlash"), "Saqlash")
         sleep(2)
@@ -493,6 +509,7 @@ final class MyFinUITests: XCTestCase {
         sleep(1)
         let out = app.textFields.firstMatch
         if out.waitForExistence(timeout: 4) { out.tap(); out.typeText("100000") }
+        hideKeyboard()
         shot("withdraw-sheet")
         tap(button("Saqlash"), "Saqlash")
         sleep(2)

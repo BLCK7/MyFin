@@ -274,23 +274,13 @@ struct SavingsMoveSheet: View {
     }
 }
 
-/// Keeps fields reachable above the keyboard: extra room under the scroll content while it is shown,
-/// drag-to-dismiss, and a "Tayyor" key (the number pad has no return key).
+/// The number pad has no return key and, while it is up, the form keeps snapping back to the amount
+/// field, so the rows under the pad could not be reached. Starting to scroll now closes the keyboard,
+/// and a "Tayyor" key closes it too.
 struct KeyboardAware: ViewModifier {
-    @State private var height: CGFloat = 0
-
     func body(content: Content) -> some View {
         content
-            .contentMargins(.bottom, height, for: .scrollContent)
-            .scrollDismissesKeyboard(.interactively)
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
-                guard let f = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-                let screenHeight = (n.object as? UIScreen)?.bounds.height ?? f.maxY
-                height = f.minY >= screenHeight ? 0 : f.height
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                height = 0
-            }
+            .scrollDismissesKeyboard(.immediately)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
