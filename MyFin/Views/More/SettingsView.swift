@@ -349,6 +349,7 @@ struct AutomationView: View {
         .screenBackground()
         .navigationTitle("Avtomatizatsiya")
         .navigationBarTitleDisplayMode(.inline)
+        .keyboardAware()
         .onAppear { log = AutomationLog.all() }
         .refreshable { log = AutomationLog.all() }
     }

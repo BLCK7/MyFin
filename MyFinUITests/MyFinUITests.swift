@@ -526,6 +526,77 @@ final class MyFinUITests: XCTestCase {
         shot("savings-history")
     }
 
+    /// A tap on empty space closes the keyboard / number pad, and a button tapped while it is open still works.
+    func test09KeyboardClosesOnTap() {
+        prefix = "i-keyboard"
+        launchDemo()
+
+        func keyboardGone() -> Bool {
+            for _ in 0..<6 {
+                if !app.keyboards.firstMatch.exists { return true }
+                usleep(500_000)
+            }
+            return false
+        }
+
+        // New operation. The dismissing taps never scroll (maxScrolls 0): a swipe would close the pad by itself.
+        tap(button("Operatsiya qo'shish"), "Operatsiya qo'shish")
+        sleep(1)
+        let amount = app.textFields.firstMatch
+        XCTAssertTrue(amount.waitForExistence(timeout: 4), "Summa maydoni yo'q")
+        amount.tap()
+        amount.typeText("7359")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "Raqam klaviaturasi ochilmadi")
+        shot("numpad-open")
+        // Number pad open → tap the "Tafsilotlar" header (plain text).
+        tap(texts("Tafsilotlar"), "Tafsilotlar sarlavhasi", maxScrolls: 0)
+        XCTAssertTrue(keyboardGone(), "Bo'sh joyga bosilganda raqam klaviaturasi yopilmadi")
+        shot("numpad-closed")
+
+        // Number pad open → "Saqlash" is tapped: the pad closes and the operation is saved in the same tap.
+        amount.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "Raqam klaviaturasi qayta ochilmadi")
+        tap(button("Saqlash"), "Saqlash")
+        XCTAssertTrue(keyboardGone(), "Tugma bosilganda klaviatura yopilmadi")
+        sleep(2)
+        tab("Operatsiyalar")
+        XCTAssertNotNil(hittable(texts("7 359"), timeout: 5), "Klaviatura ochiq paytda bosilgan “Saqlash” operatsiyani saqlamadi")
+
+        // Automation sandbox: multi-line editor (Return adds a line) → tap the description text.
+        tab("Ko'proq")
+        tap(texts("Kartalarni avtomatik kuzatish"), "Avtomatizatsiya")
+        sleep(1)
+        let editor = app.textViews.firstMatch
+        XCTAssertNotNil(hittable(app.textViews, timeout: 20, maxScrolls: 14), "Sinov stoli maydoni topilmadi")
+        editor.tap()
+        editor.typeText("\n[SMS] test")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "Klaviatura ochilmadi")
+        XCTAssertTrue(app.buttons["Tayyor"].exists, "Sinov stolida “Tayyor” tugmasi yo'q")
+        shot("sandbox-keyboard")
+        // The card's description, or the screen title if the editor pushed it out of view.
+        let blank = texts("Xabarlarni ketma-ket yozing").firstMatch
+        if blank.exists && blank.isHittable {
+            blank.tap()
+        } else {
+            tap(app.navigationBars.staticTexts["Avtomatizatsiya"].firstMatch, "Ekran sarlavhasi")
+        }
+        XCTAssertTrue(keyboardGone(), "Sinov stolida bo'sh joyga bosilganda klaviatura yopilmadi")
+        shot("sandbox-closed")
+        back()
+
+        // Currency converter: number pad → tap the "Konvertor" title.
+        tap(texts("Valyuta kurslari"), "Valyuta kurslari")
+        sleep(1)
+        let conv = app.textFields.firstMatch
+        XCTAssertNotNil(hittable(app.textFields, timeout: 6), "Konvertor maydoni topilmadi")
+        conv.tap()
+        conv.typeText("100")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "Konvertorda klaviatura ochilmadi")
+        tap(texts("Konvertor"), "Konvertor sarlavhasi", maxScrolls: 0)
+        XCTAssertTrue(keyboardGone(), "Konvertorda bo'sh joyga bosilganda klaviatura yopilmadi")
+        shot("converter-closed")
+    }
+
     func test07MonthlyReport() {
         prefix = "g-report"
         launchDemo()

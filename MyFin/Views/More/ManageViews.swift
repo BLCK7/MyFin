@@ -416,6 +416,7 @@ struct RatesView: View {
         }
         .screenBackground()
         .navigationTitle("Valyuta kurslari")
+        .keyboardAware()
         .task { await rates.refreshIfStale() }
     }
 }

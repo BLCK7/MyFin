@@ -71,6 +71,7 @@ struct OnboardingView: View {
                     .padding(.bottom, 20)
             }
         }
+        .keyboardAware()
         .sheet(isPresented: $showCardForm) {
             DraftCardForm { cards.append($0) }
         }

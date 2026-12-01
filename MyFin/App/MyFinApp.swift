@@ -61,6 +61,7 @@ struct RootView: View {
                 MainTabs()
             }
         }
+        .background(KeyboardDismissInstaller())
         .animation(.smooth, value: onboarded)
         .onChange(of: overlayVisible, initial: true) { _, visible in
             OverlayWindow.shared.setVisible(visible)
