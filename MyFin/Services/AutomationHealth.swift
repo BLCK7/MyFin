@@ -44,7 +44,7 @@ enum AutomationHealth {
     }
 
     /// One notice per quiet spell of a card (keyed by the card's last message), in the bell inbox.
-    @discardableResult
+    @MainActor @discardableResult
     static func checkAndNotify(ctx: ModelContext, now: Date = Date()) -> [AppNotice] {
         let existing = ((try? ctx.fetch(FetchDescriptor<AppNotice>())) ?? []).filter { $0.kind == noticeKind }
         var added: [AppNotice] = []
