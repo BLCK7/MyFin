@@ -597,6 +597,33 @@ final class MyFinUITests: XCTestCase {
         shot("converter-closed")
     }
 
+    /// A copied bank SMS is pasted on the Automation screen and recorded like the automation would.
+    func test10PasteMessage() {
+        prefix = "j-paste"
+        launchDemo()
+        tab("Ko'proq")
+        tap(texts("Kartalarni avtomatik kuzatish"), "Avtomatizatsiya")
+        sleep(1)
+        XCTAssertNotNil(hittable(texts("Holat"), timeout: 6), "Holat kartasi yo'q")
+        XCTAssertNotNil(hittable(texts("Bank SMS"), timeout: 4), "SMS kanali ko'rsatilmadi")
+        UIPasteboard.general.string = "HUMOCARD *9300: oplata 2000.00 UZS; Korzinka; 01-12-26 18:57;  Dostupno: 48000.00 UZS"
+        var paste = app.buttons["pasteMessage"]
+        if !paste.waitForExistence(timeout: 6) {
+            paste = app.buttons.matching(NSPredicate(format: "label IN %@", ["Paste", "Joylash", "Qo'yish", "Вставить"])).firstMatch
+        }
+        XCTAssertTrue(paste.waitForExistence(timeout: 3), "“Qo'yish” tugmasi yo'q")
+        shot("status")
+        paste.tap()
+        let result = app.staticTexts["pasteResult"]
+        XCTAssertTrue(result.waitForExistence(timeout: 8), "Qo'yilgan xabar natijasi chiqmadi")
+        XCTAssertTrue(result.label.contains("Humo"), "Natija: \(result.label)")
+        XCTAssertFalse(result.label.contains("topilmadi"), "Natija: \(result.label)")
+        shot("pasted")
+        back()
+        tab("Operatsiyalar")
+        XCTAssertNotNil(hittable(texts("2 000"), timeout: 5), "Qo'yilgan SMS operatsiyasi ro'yxatda yo'q")
+    }
+
     func test07MonthlyReport() {
         prefix = "g-report"
         launchDemo()

@@ -175,6 +175,40 @@ final class LedgerTests: XCTestCase {
         XCTAssertEqual(visa.balance, 1530.34, accuracy: 0.001)
     }
 
+    func testBalanceMismatchPointsAtDuplicateIncome() {
+        // 01.12: the salary was entered by hand, then the bank SMS for it was processed — MyFin is 1 455 000 above
+        // the bank; the hand-made income is the copy.
+        let manual = FinanceEngine.addTransaction(kind: .income, amount: 1_455_000, currency: "UZS", accountID: uzcard.id,
+                                                  merchant: "Aloqabank", date: Date().addingTimeInterval(-2 * 3600), ctx: ctx)
+        let r = FinanceEngine.processSMS("Kirim: AT ALOKABANK KUKON FIL, UZ,01.12.26 17:39,karta ***7169. Miqdor:1455000.00 UZS Qoldiq:1480431.50 UZS", ctx: ctx)
+        XCTAssertTrue(r.contains("ortiqcha yozilgan"), r)
+        XCTAssertEqual(uzcard.balance, 1_480_431.50, accuracy: 0.001)
+        let suspect = FinanceEngine.mismatchSuspect(uzcard, diff: -1_455_000, ctx: ctx)
+        XCTAssertEqual(suspect?.tx.id, manual.id)
+        XCTAssertEqual(suspect?.action, "removeDup")
+        FinanceEngine.removeDuplicate(txID: manual.id, ctx: ctx)
+        XCTAssertEqual(txs.count, 1)
+        XCTAssertEqual(uzcard.balance, 1_480_431.50, accuracy: 0.001)
+    }
+
+    func testPastedMessageRecordedOnce() {
+        let sms = "Kartadan chiqim: EDIN EPOS U2U, UZ,01.12.26 20:19,karta ***7169. Miqdor:995.00 UZS Qoldiq:24436.50 UZS"
+        let r = FinanceEngine.processPasted(sms, ctx: ctx)
+        XCTAssertEqual(txs.count, 1, r)
+        XCTAssertEqual(txs[0].kind, .expense)
+        XCTAssertEqual(txs[0].accountID, uzcard.id)
+        XCTAssertEqual(uzcard.balance, 24_436.50, accuracy: 0.001)
+        XCTAssertTrue(FinanceEngine.processPasted(sms, ctx: ctx).contains("allaqachon"))
+        XCTAssertEqual(txs.count, 1)
+        XCTAssertTrue(FinanceEngine.processPasted("  ", ctx: ctx).contains("Buferda"))
+    }
+
+    func testSingleIncomeIsNotCalledDuplicate() {
+        _ = FinanceEngine.addTransaction(kind: .income, amount: 1_455_000, currency: "UZS", accountID: uzcard.id,
+                                         merchant: "Aloqabank", date: Date().addingTimeInterval(-2 * 3600), ctx: ctx)
+        XCTAssertNil(FinanceEngine.mismatchSuspect(uzcard, diff: -1_455_000, ctx: ctx))
+    }
+
     // MARK: Real messages from the owner's phone (27.11.2026)
 
     func testUzumFeeNotification() {
@@ -310,6 +344,33 @@ final class LedgerTests: XCTestCase {
         XCTAssertTrue(r.contains("E'tiborsiz"), r)
         XCTAssertEqual(txs.count, 0)
         XCTAssertEqual(uzum.balance, 80_000, accuracy: 0.001)
+    }
+
+    // 02.12: TBC declined an Apple subscription; the decline was only in the title.
+    private let tbcDeclinedBody = "APPLE.COM/BILL: 22.00 USD miqdoridagi operatsiya, karta *7758. Hisobni to'ldirib, qayta urinib ko'ring."
+
+    func testTBCDeclinedTitleIgnored() {
+        let r = FinanceEngine.processNotification(title: "Mablag' yetarli emas", body: tbcDeclinedBody, app: "TBC UZ", ctx: ctx)
+        XCTAssertTrue(r.contains("E'tiborsiz"), r)
+        XCTAssertEqual(txs.count, 0)
+        XCTAssertEqual(visa.balance, 2_530.34, accuracy: 0.001)
+    }
+
+    func testTBCDeclinedTitleOnlyIgnored() {
+        // Same decline with neutral body wording: the title alone must still stop it.
+        let r = FinanceEngine.processNotification(title: "Mablag' yetarli emas",
+                                                  body: "APPLE.COM/BILL: 22.00 USD miqdoridagi operatsiya, karta *7758.",
+                                                  app: "TBC UZ", ctx: ctx)
+        XCTAssertTrue(r.contains("E'tiborsiz"), r)
+        XCTAssertEqual(txs.count, 0)
+    }
+
+    func testTBCDeclineRemovesWalletRecord() {
+        _ = FinanceEngine.processApplePay(amountText: "$22,00", merchant: "APPLE.COM/BILL", card: "TBC Salom Visa", ctx: ctx)
+        XCTAssertEqual(txs.count, 1)
+        _ = FinanceEngine.processNotification(title: "Mablag' yetarli emas", body: tbcDeclinedBody, app: "TBC UZ", ctx: ctx)
+        XCTAssertEqual(txs.count, 0)
+        XCTAssertEqual(visa.balance, 2_530.34, accuracy: 0.001)
     }
 
     func testWalletDeclinedTextIgnored() {

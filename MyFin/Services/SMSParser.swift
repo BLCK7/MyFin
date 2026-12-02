@@ -40,8 +40,11 @@ enum SMSParser {
     static let declinedKeys = [
         "rad etildi", "rad etilgan", "muvaffaqiyatsiz", "amalga oshmadi", "amalga oshirilmadi", "yetarli emas",
         "mablag' yetarli", "mablag‘ yetarli", "declined", "insufficient", "failed", "xatolik",
-        "rejected", "denied", "unsuccessful", "not enough", "top up and try again",
-        "отклон", "отказ", "недостаточно", "ошибка", "не выполнен"
+        "rejected", "denied", "unsuccessful", "not enough", "top up and try again", "try again",
+        // "Hisobni to'ldirib, qayta urinib ko'ring" — advice that only follows a failed operation.
+        "qayta urinib", "qayta urining", "hisobni to'ldirib", "hisobni to‘ldirib", "hisobni toʻldirib",
+        "hisobni to’ldirib", "hisobni toldirib",
+        "отклон", "отказ", "недостаточно", "ошибка", "не выполнен", "повторите попытку", "попробуйте снова"
     ]
 
     /// Future or reminder wording — never a completed operation, even with a card number.

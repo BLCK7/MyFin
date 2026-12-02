@@ -192,4 +192,29 @@ final class ParserTests: XCTestCase {
         let r = p("Hisobingiz to'ldirildi. PME_GSM. To'lov = 1000.0 SO'M. Balans = 1001.20 SO'M")
         XCTAssertNil(r.last4)
     }
+
+    // The owner's Aloqabank Uzcard SMS from 01.12 (sender 5800).
+    func testRealUzcardKirim() {
+        let r = p("Kirim: AT ALOKABANK KUKON FIL, UZ,01.12.26 17:39,karta ***7169. Miqdor:1455000.00 UZS Qoldiq:1455431.50 UZS")
+        XCTAssertNil(r.ignoreReason)
+        XCTAssertEqual(r.amount, 1_455_000)
+        XCTAssertTrue(r.isIncome)
+        XCTAssertEqual(r.last4, "7169")
+        XCTAssertEqual(r.balance ?? 0, 1_455_431.50, accuracy: 0.001)
+    }
+
+    func testRealUzcardKartadanChiqim() {
+        let r = p("Kartadan chiqim: EDIN EPOS U2U, UZ,01.12.26 20:19,karta ***7169. Miqdor:50995.00 UZS Qoldiq:1404436.50 UZS")
+        XCTAssertNil(r.ignoreReason)
+        XCTAssertEqual(r.amount, 50_995)
+        XCTAssertFalse(r.isIncome)
+        XCTAssertEqual(r.last4, "7169")
+        XCTAssertEqual(r.balance ?? 0, 1_404_436.50, accuracy: 0.001)
+    }
+
+    // TBC body under the title "Mablag' yetarli emas": the advice "to'ldirib" is not a top-up.
+    func testTopUpAdviceIsDeclined() {
+        let r = p("APPLE.COM/BILL: 22.00 USD miqdoridagi operatsiya, karta *7758. Hisobni to'ldirib, qayta urinib ko'ring.")
+        XCTAssertEqual(r.ignoreReason, SMSParser.declinedReason)
+    }
 }

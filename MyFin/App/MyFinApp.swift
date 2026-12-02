@@ -76,6 +76,7 @@ struct RootView: View {
             pinSet = PasscodeStore.isSet
             Notifier.registerReviewCategories(context)
             Reports.generateIfNeeded(ctx: context)
+            AutomationHealth.checkAndNotify(ctx: context)
             Reports.scheduleReminder(enabled: UserDefaults.standard.object(forKey: "monthlyReportNotify") as? Bool ?? true)
             if UITestSupport.isActive {
                 overlay.showSplash = false
@@ -95,6 +96,7 @@ struct RootView: View {
             case .active:
                 lock.didBecomeActive()
                 Reports.generateIfNeeded(ctx: context)
+                AutomationHealth.checkAndNotify(ctx: context)
             default:
                 break
             }

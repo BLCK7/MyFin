@@ -46,6 +46,7 @@ enum AutomationLog {
                                     input: String(input.prefix(600)), result: result), at: 0)
         if list.count > 30 { list = Array(list.prefix(30)) }
         if let data = try? JSONEncoder().encode(list) { UserDefaults.standard.set(data, forKey: key) }
+        AutomationHealth.markCall(source: source)
     }
 
     static func clear() { UserDefaults.standard.removeObject(forKey: key) }

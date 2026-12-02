@@ -237,6 +237,8 @@ struct AutomationView: View {
     """
     @State private var log: [AutomationEvent] = []
     @State private var expandedBank: String?
+    @State private var pasteResult: String?
+    @State private var quiet: [AutomationHealth.Quiet] = []
 
     private struct BankGuide: Identifiable {
         let id: String
@@ -291,6 +293,8 @@ struct AutomationView: View {
                     }
                 }
 
+                statusCard
+
                 logCard
 
                 sourcesCard
@@ -324,7 +328,7 @@ struct AutomationView: View {
                 step(3, "Ishlatish", "Bank yoki Wallet bildirishnomasi chiqqanda telefon orqasiga ikki marta tegining — MyFin ekrandagi summa, karta va do'konni o'qib, operatsiyani yozadi. Avtomatizatsiya ishlamay qolgan holatlar uchun zaxira usul.")
 
                 Text("Bank SMS").font(.headline).padding(.top, 4)
-                step(1, "Xabar triggeri", "Shortcuts → Avtomatizatsiya → “+” → “Message” (When I receive a message) → Sender: bank jo'natuvchisi (TBC, HUMO, UZCARD, 900…). Jo'natuvchi ro'yxatda chiqmasa, “Message Contains” filtri: “karta”.")
+                step(1, "Xabar triggeri", "Shortcuts → Avtomatizatsiya → “+” → “Message” (When I receive a message) → Sender'ni bo'sh qoldiring, “Message Contains” filtrini ishlating: Uzcard SMS'lari uchun “Qoldiq”, Humo uchun “HUMOCARD” (har biriga alohida avtomatizatsiya). Sender filtri bankning qisqa raqamlarida (5800 kabi) ko'pincha ishlamaydi va iOS buni bildirmaydi. “Run Immediately” tanlansin.")
                 step(2, "MyFin amali", "MyFin → “Bank SMS'ini yozish”. SMS matni = Message → Content (ko'k yorliq). Show When Run — o'chiq.")
                 step(3, "Operator SMS'larini ulamang", "UZTELECOM, Beeline, Ucell, Mobiuz SMS'lari telefon balansi haqida — karta emas. Ularni ulasangiz, to'lov ikki marta yoziladi.")
 
@@ -350,7 +354,10 @@ struct AutomationView: View {
         .navigationTitle("Avtomatizatsiya")
         .navigationBarTitleDisplayMode(.inline)
         .keyboardAware()
-        .onAppear { log = AutomationLog.all() }
+        .onAppear {
+            log = AutomationLog.all()
+            quiet = AutomationHealth.quietCards(ctx: context)
+        }
         .refreshable { log = AutomationLog.all() }
     }
 
@@ -412,6 +419,67 @@ struct AutomationView: View {
         }
     }
 
+    private struct Channel: Hashable {
+        let name: String
+        let icon: String
+    }
+
+    private static let channels = [
+        Channel(name: TxSource.sms.title, icon: "message.fill"),
+        Channel(name: TxSource.notification.title, icon: "app.badge.fill"),
+        Channel(name: TxSource.applePay.title, icon: "wallet.pass.fill")
+    ]
+
+    private func lastCall(_ source: String) -> Date? {
+        AutomationHealth.lastCall(source: source) ?? log.first(where: { $0.source == source })?.date
+    }
+
+    private var statusCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Holat", systemImage: "waveform.path.ecg").font(.headline)
+                ForEach(Self.channels, id: \.self) { ch in
+                    HStack {
+                        Label(ch.name, systemImage: ch.icon).font(.subheadline)
+                        Spacer()
+                        Text(lastCall(ch.name).map { $0.formatted(.relative(presentation: .named)) } ?? "hali chaqirilmagan")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                ForEach(quiet, id: \.account.id) { q in
+                    Label("\(q.account.displayName): \(AutomationHealth.days(since: q.lastMessage)) kundan beri bank xabari yo'q",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Palette.warning)
+                }
+                Divider()
+                Text("Nusxalangan xabarni qo'shish").font(.subheadline.weight(.semibold))
+                Text("Avtomatizatsiya biror xabarni o'tkazib yuborsa: Messages yoki bank ilovasida xabarni bosib turing → Nusxalash (Copy), keyin shu tugmani bosing. MyFin uni avtomatizatsiya kabi yozadi; bir xil xabar ikki marta yozilmaydi.")
+                    .font(.caption).foregroundStyle(.secondary)
+                PasteButton(payloadType: String.self) { strings in
+                    let text = strings.first ?? ""
+                    Task { @MainActor in
+                        pasteResult = FinanceEngine.processPasted(text, ctx: context)
+                        log = AutomationLog.all()
+                        quiet = AutomationHealth.quietCards(ctx: context)
+                    }
+                }
+                .buttonBorderShape(.capsule)
+                .tint(Palette.accent)
+                .labelStyle(.titleAndIcon)
+                .accessibilityIdentifier("pasteMessage")
+                if let pasteResult {
+                    Text(pasteResult)
+                        .font(.caption)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12))
+                        .accessibilityIdentifier("pasteResult")
+                }
+            }
+        }
+    }
+
     private var sourcesCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {
@@ -438,6 +506,10 @@ struct AutomationView: View {
                         } else {
                             Text("Bankdan karta raqamli xabar hali kelmagan — shu bank ilovasi uchun avtomatizatsiya sozlang.")
                                 .font(.caption).foregroundStyle(.secondary)
+                        }
+                        if let q = quiet.first(where: { $0.account.id == a.id }) {
+                            Text("\(AutomationHealth.days(since: q.lastMessage)) kundan beri bank xabari kelmadi, odatda tez-tez keladi — avtomatizatsiyani tekshiring.")
+                                .font(.caption).foregroundStyle(Palette.warning)
                         }
                         if let b = SourceStatus.lastBalance(a.id) {
                             Text("Qoldiq bank bilan solishtirildi: \(b.formatted(.relative(presentation: .named)))")

@@ -91,6 +91,18 @@ extension FinanceEngine {
         return result
     }
 
+    static let pastedSource = "Qo'lda qo'yilgan"
+
+    /// A bank SMS or notification text the owner copied and pasted — the automation missed it. Recorded exactly
+    /// like the automation would, but logged apart so it does not look like a working SMS automation.
+    static func processPasted(_ text: String, ctx: ModelContext) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "Buferda matn yo'q. Avval bank xabarini nusxalang." }
+        let result = ingest(text: trimmed, tag: "SMS", source: .sms, hint: "", ctx: ctx)
+        AutomationLog.add(source: pastedSource, app: "", input: trimmed, result: result)
+        return result
+    }
+
     static func processNotification(title: String, body: String, app: String, ctx: ModelContext) -> String {
         let bodyTrim = body.trimmingCharacters(in: .whitespacesAndNewlines)
         let combined = [title, bodyTrim].filter { !$0.isEmpty }.joined(separator: "\n")
@@ -99,6 +111,11 @@ extension FinanceEngine {
         var text = SMSParser.parse(bodyTrim)?.amount != nil ? bodyTrim : combined
         // Uzum: title "Payment completed", body without an operation word — the title tells the direction.
         if text == bodyTrim && !SMSParser.hasOperationWord(bodyTrim) && SMSParser.hasOperationWord(title) {
+            text = bodyTrim + "\n" + title
+        }
+        // The title can carry the outcome — TBC: "Mablag' yetarli emas" over a body that only names the
+        // amount — so a declined title is never dropped, even when the body alone looks like an operation.
+        if !text.contains(title) && SMSParser.isDeclined(title) {
             text = bodyTrim + "\n" + title
         }
         let result = ingest(text: text, tag: tag, source: .notification, hint: appName + " " + title, ctx: ctx)
@@ -454,12 +471,14 @@ extension FinanceEngine {
         return lines
     }
 
-    /// diff > 0: MyFin took off more than the bank — a duplicate on this card. diff < 0: the bank took off more —
-    /// an unconfirmed expense of that size may be sitting on another card.
+    /// diff > 0: MyFin took off more than the bank — a duplicate expense on this card. diff < 0: MyFin holds more
+    /// than the bank — the same income written twice (by hand and by the bank message), or an unconfirmed
+    /// expense of that size sitting on another card.
     static func mismatchSuspect(_ acc: Account, diff: Double, ctx: ModelContext) -> (tx: FinTransaction, action: String)? {
+        let recent = ((try? ctx.fetch(FetchDescriptor<FinTransaction>(sortBy: [SortDescriptor(\.date, order: .reverse)]))) ?? [])
+            .prefix(200)
         let since = Date().addingTimeInterval(-24 * 3600)
-        let txs = ((try? ctx.fetch(FetchDescriptor<FinTransaction>(sortBy: [SortDescriptor(\.date, order: .reverse)]))) ?? [])
-            .prefix(200).filter { $0.date >= since && $0.kind == .expense }
+        let txs = recent.filter { $0.date >= since && $0.kind == .expense }
         let target = abs(diff)
         func near(_ t: FinTransaction) -> Bool {
             abs(RateStore.shared.convert(t.amount, from: t.currency, to: acc.currency) - target) <= 1
@@ -471,7 +490,17 @@ extension FinanceEngine {
                 ?? onCard.first(where: { automationSources.contains($0.sourceRaw) }) {
                 return (t, "removeDup")
             }
-        } else if let t = txs.first(where: { $0.accountID != acc.id && $0.provisional && near($0) }) {
+            return nil
+        }
+        // Two incomes of that size on this card within a few days: the hand-made one (or the unconfirmed one,
+        // or the older one) is the copy — the bank message stays.
+        let incomeSince = Date().addingTimeInterval(-3 * 24 * 3600)
+        let incomes = recent.filter { $0.date >= incomeSince && $0.kind == .income && $0.accountID == acc.id && near($0) }
+        if incomes.count >= 2,
+           let t = incomes.first(where: { $0.source == .manual }) ?? incomes.first(where: \.provisional) ?? incomes.last {
+            return (t, "removeDup")
+        }
+        if let t = txs.first(where: { $0.accountID != acc.id && $0.provisional && near($0) }) {
             return (t, "moveHere")
         }
         return nil

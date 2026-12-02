@@ -52,8 +52,13 @@ struct NoticesView: View {
                 Section("Xabarlar") {
                     ForEach(notices) { n in
                         NavigationLink {
-                            MonthlyReportView(month: n.periodStart)
-                                .onAppear { Reports.markRead(n, ctx: context) }
+                            if n.kind == AutomationHealth.noticeKind {
+                                AutomationView()
+                                    .onAppear { Reports.markRead(n, ctx: context) }
+                            } else {
+                                MonthlyReportView(month: n.periodStart)
+                                    .onAppear { Reports.markRead(n, ctx: context) }
+                            }
                         } label: {
                             row(n)
                         }
@@ -86,7 +91,11 @@ struct NoticesView: View {
 
     private func row(_ n: AppNotice) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            IconBadge(icon: "chart.pie.fill", color: Palette.accent, size: 38)
+            if n.kind == AutomationHealth.noticeKind {
+                IconBadge(icon: "antenna.radiowaves.left.and.right.slash", color: Palette.warning, size: 38)
+            } else {
+                IconBadge(icon: "chart.pie.fill", color: Palette.accent, size: 38)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
                     Text(n.title).font(.subheadline.weight(n.isRead ? .regular : .semibold))
