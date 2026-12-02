@@ -46,8 +46,9 @@ enum Reports {
         cal.date(from: cal.dateComponents([.year, .month], from: d)) ?? d
     }
 
-    static func build(month: Date, transactions: [FinTransaction], categories: [FinCategory],
+    static func build(month: Date, transactions: [FinTransaction], categories: [FinCategory], accounts: [Account] = [],
                       rates: RateStore, base: String, cal: Calendar = .current) -> MonthlyReportData {
+        let linked = Savings.linkedIDs(accounts)
         let start = monthStart(month, cal: cal)
         let end = cal.date(byAdding: .month, value: 1, to: start) ?? start
         let prevStart = cal.date(byAdding: .month, value: -1, to: start) ?? start
@@ -72,8 +73,8 @@ enum Reports {
                 continue
             }
             guard t.date >= start && t.date < end else { continue }
-            if t.isSavingsDeposit { r.saved += v }
-            if t.isSavingsWithdrawal { r.saved -= v }
+            // Savings grew by: pot deposits − withdrawals, plus money in/out of cards linked to savings.
+            r.saved += Savings.effect(t, linked: linked, accounts: accounts, rates: rates, base: base)
             if t.countsAsExpense {
                 r.expense += v
                 r.count += 1
@@ -133,7 +134,8 @@ enum Reports {
         var added: [AppNotice] = []
         for back in (1...3).reversed() {
             guard let month = cal.date(byAdding: .month, value: -back, to: current), !done.contains(month) else { continue }
-            let r = build(month: month, transactions: txs, categories: cats, rates: rates, base: base, cal: cal)
+            let r = build(month: month, transactions: txs, categories: cats, accounts: FinanceEngine.accounts(ctx),
+                          rates: rates, base: base, cal: cal)
             guard !r.isEmpty else { continue }
             let n = AppNotice(kind: kind, title: title(for: month), body: summaryLine(r, base: base), periodStart: month,
                               createdAt: now)

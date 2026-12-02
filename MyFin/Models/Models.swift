@@ -15,6 +15,9 @@ final class Account {
     var isArchived: Bool = false
     var sortOrder: Int = 0
     var createdAt: Date = Date()
+    /// Linked to savings (Jamg'arma): its money is counted there and never in the total balance or net worth.
+    /// Its incomes and purchases still show in reports as income and expense.
+    var savingsLinked: Bool = false
 
     init(name: String, kind: AccountKind, bank: String = "", cardLast4: String = "",
          currency: String = "UZS", balance: Double = 0, colorHex: String = "#4F7CFF", sortOrder: Int = 0) {
@@ -38,6 +41,9 @@ final class Account {
     var displayName: String {
         cardLast4.isEmpty ? name : "\(name) •\(cardLast4)"
     }
+
+    /// Counted in the total balance ("Hisoblarda") and net worth.
+    var countsInTotal: Bool { includeInTotal && !savingsLinked && !isArchived }
 }
 
 @Model

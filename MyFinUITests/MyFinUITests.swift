@@ -624,6 +624,40 @@ final class MyFinUITests: XCTestCase {
         XCTAssertNotNil(hittable(texts("2 000"), timeout: 5), "Qo'yilgan SMS operatsiyasi ro'yxatda yo'q")
     }
 
+    /// A card linked to savings: its money moves from the total balance to Jamg'arma (shown under "Karta").
+    func test11SavingsLinkedCard() {
+        prefix = "k-linked"
+        launchDemo()
+        tab("Hisoblar")
+        tap(texts("•••• 9300"), "Humo kartasi")
+        sleep(1)
+        tap(button("Tahrirlash"), "Hisobni tahrirlash")
+        sleep(1)
+        guard let sw = hittable(app.switches.matching(identifier: "savingsLinkedToggle"), timeout: 8, maxScrolls: 6) else {
+            return XCTFail("“Jamg'armaga ulangan” tugmasi yo'q")
+        }
+        sw.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        sleep(1)
+        XCTAssertEqual(sw.value as? String, "1", "Jamg'armaga ulash yoqilmadi")
+        shot("editor-linked")
+        tap(button("Saqlash"), "Saqlash")
+        sleep(2)
+        back()
+        sleep(1)
+        shot("accounts-linked")
+
+        tab("Ko'proq")
+        tap(texts("Jamg'arma"), "Jamg'arma")
+        sleep(2)
+        shot("savings-parts")
+        XCTAssertTrue(visible("Humo •9300"), "Jamg'armada ulangan karta ko'rinmadi")
+        XCTAssertTrue(visible("Naqd"), "Jamg'armada “Naqd” qismi yo'q")
+        XCTAssertTrue(visible("Dollar"), "Jamg'armada “Dollar” qismi yo'q")
+        app.swipeUp()
+        sleep(1)
+        shot("savings-history")
+    }
+
     func test07MonthlyReport() {
         prefix = "g-report"
         launchDemo()

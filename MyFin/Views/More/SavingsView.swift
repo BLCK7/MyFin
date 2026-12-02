@@ -2,7 +2,8 @@ import SwiftUI
 import SwiftData
 import Charts
 
-/// One savings pot: how much is in it, putting money in or taking it out, and every move so far.
+/// Savings: the pot (cash, dollars) and the cards linked to it — how much, putting money in or taking it out,
+/// and every move so far, including the linked cards' own incomes and purchases.
 struct SavingsView: View {
     @Query(sort: \FinTransaction.date, order: .reverse) private var transactions: [FinTransaction]
     @Query(sort: \Account.sortOrder) private var accounts: [Account]
@@ -10,9 +11,10 @@ struct SavingsView: View {
     @AppStorage("baseCurrency") private var base = "UZS"
     @AppStorage("hideAmounts") private var hide = false
     @State private var moving: SavingsMove?
+    @State private var editing: FinTransaction?
 
-    private var balance: Savings.Balance { Savings.balance(transactions, rates: rates, base: base) }
-    private var history: [FinTransaction] { Savings.history(transactions) }
+    private var balance: Savings.Balance { Savings.balance(transactions, accounts: accounts, rates: rates, base: base) }
+    private var history: [Savings.Entry] { Savings.history(transactions, accounts: accounts) }
 
     var body: some View {
         let b = balance
@@ -20,6 +22,7 @@ struct SavingsView: View {
         ScrollView {
             VStack(spacing: 16) {
                 header(b)
+                parts(b)
                 HStack(spacing: 12) {
                     Button { moving = SavingsMove(deposit: true) } label: {
                         Label("Qo'shish", systemImage: "plus.circle.fill").frame(maxWidth: .infinity)
@@ -34,26 +37,32 @@ struct SavingsView: View {
                 }
                 .controlSize(.large)
 
-                let points = Savings.timeline(transactions, rates: rates, base: base)
+                let points = Savings.timeline(transactions, accounts: accounts, rates: rates, base: base)
                 if points.count >= 2 { chart(points) }
 
                 VStack(alignment: .leading, spacing: 10) {
                     SectionHeader(title: "Tarix")
                     if items.isEmpty {
                         GlassCard {
-                            Text("Hali hech narsa yo'q. “Qo'shish”ni bosing yoki chiqim qilayotganda “Jamg'arma” kategoriyasini tanlang — pul shu yerga o'tadi. Jamg'armadan olganda kirimda “Jamg'armadan” kategoriyasini tanlang.")
+                            Text("Hali hech narsa yo'q. “Qo'shish”ni bosing yoki chiqim qilayotganda “Jamg'arma” kategoriyasini tanlang — pul shu yerga o'tadi. Jamg'armadan olganda kirimda “Jamg'armadan” kategoriyasini tanlang. Kartani ham ulash mumkin: Hisoblar → karta → “Jamg'armaga ulangan”.")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
                     } else {
                         GlassCard(padding: 6) {
                             VStack(spacing: 0) {
-                                ForEach(items) { t in
-                                    Button { moving = SavingsMove(deposit: t.isSavingsDeposit, existing: t) } label: {
-                                        row(t)
+                                ForEach(items) { e in
+                                    Button {
+                                        if e.tx.isSavings {
+                                            moving = SavingsMove(deposit: e.tx.isSavingsDeposit, existing: e.tx)
+                                        } else {
+                                            editing = e.tx
+                                        }
+                                    } label: {
+                                        row(e)
                                     }
                                     .buttonStyle(.plain)
-                                    if t.id != items.last?.id { Divider().padding(.leading, 56) }
+                                    if e.id != items.last?.id { Divider().padding(.leading, 56) }
                                 }
                             }
                         }
@@ -66,6 +75,7 @@ struct SavingsView: View {
         .screenBackground()
         .navigationTitle("Jamg'arma")
         .sheet(item: $moving) { m in SavingsMoveSheet(move: m) }
+        .sheet(item: $editing) { TransactionEditor(existing: $0) }
     }
 
     private func header(_ b: Savings.Balance) -> some View {
@@ -76,14 +86,6 @@ struct SavingsView: View {
                     .foregroundStyle(.secondary)
                 AmountText(value: b.total, currency: base, font: .system(size: 36, weight: .bold, design: .rounded))
                     .accessibilityIdentifier("savingsTotal")
-                if b.byCurrency.count > 1 || (b.byCurrency.count == 1 && b.byCurrency.keys.first != base) {
-                    HStack(spacing: 14) {
-                        ForEach(b.byCurrency.keys.sorted(), id: \.self) { c in
-                            AmountText(value: b.byCurrency[c] ?? 0, currency: c, font: .subheadline.weight(.semibold))
-                        }
-                    }
-                    .foregroundStyle(.secondary)
-                }
                 Divider().opacity(0.4)
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -98,6 +100,61 @@ struct SavingsView: View {
                 }
             }
         }
+    }
+
+    /// Where the savings are: cash, dollars, each linked card.
+    private func parts(_ b: Savings.Balance) -> some View {
+        GlassCard(padding: 6) {
+            VStack(spacing: 0) {
+                let cashKeys = b.cash.keys.sorted { $0 == base ? true : ($1 == base ? false : $0 < $1) }
+                partRow(icon: "banknote.fill", color: "#10B981", title: "Naqd", subtitle: "Uydagi jamg'arma") {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        if cashKeys.isEmpty {
+                            AmountText(value: 0, currency: base, font: .subheadline.weight(.bold))
+                        }
+                        ForEach(cashKeys, id: \.self) { c in
+                            AmountText(value: b.cash[c] ?? 0, currency: c, font: .subheadline.weight(.bold))
+                        }
+                    }
+                }
+                .accessibilityIdentifier("savingsPartCash")
+                Divider().padding(.leading, 56)
+                partRow(icon: "dollarsign.circle.fill", color: "#22C55E", title: "Dollar",
+                        subtitle: b.dollars == 0 ? "Naqd dollar" : "≈ " + Money.format(rates.convert(b.dollars, from: "USD", to: base), base)) {
+                    AmountText(value: b.dollars, currency: "USD", font: .subheadline.weight(.bold))
+                }
+                .accessibilityIdentifier("savingsPartDollar")
+                if b.cards.isEmpty {
+                    Divider().padding(.leading, 56)
+                    partRow(icon: "creditcard.fill", color: "#7C8CFF", title: "Karta",
+                            subtitle: "Ulash: Hisoblar → karta → “Jamg'armaga ulangan”") { EmptyView() }
+                } else {
+                    ForEach(b.cards) { c in
+                        Divider().padding(.leading, 56)
+                        partRow(icon: "creditcard.fill", color: c.account.colorHex, title: c.account.displayName,
+                                subtitle: "Karta · jamg'armaga ulangan") {
+                            AmountText(value: c.account.balance, currency: c.account.currency, font: .subheadline.weight(.bold))
+                        }
+                        .accessibilityIdentifier("savingsPartCard")
+                    }
+                }
+            }
+        }
+    }
+
+    private func partRow<Trailing: View>(icon: String, color: String, title: String, subtitle: String,
+                                         @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(spacing: 12) {
+            IconBadge(icon: icon, color: Color(hex: color), size: 38)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer()
+            trailing()
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 10)
     }
 
     private func chart(_ points: [Savings.Point]) -> some View {
@@ -123,24 +180,56 @@ struct SavingsView: View {
         }
     }
 
-    private func row(_ t: FinTransaction) -> some View {
-        let isIn = t.isSavingsDeposit
-        let account = accounts.first { $0.id == t.accountID }
+    private func row(_ e: Savings.Entry) -> some View {
+        let t = e.tx
+        let name = e.account?.displayName
+        let title: String
+        let detail: String?
+        let icon: String
+        let color: Color
+        switch e.kind {
+        case .potIn:
+            title = "Qo'shildi"; detail = name.map { "← " + $0 } ?? "Hisobsiz"
+            icon = "tray.and.arrow.down.fill"; color = Palette.income
+        case .potOut:
+            title = "Olindi"; detail = name.map { "→ " + $0 } ?? "Hisobsiz"
+            icon = "tray.and.arrow.up.fill"; color = Palette.expense
+        case .cardIn:
+            title = t.kind == .transfer ? "O'tkazma" : (t.merchant.isEmpty ? (t.categoryName.isEmpty ? "Kirim" : t.categoryName) : t.merchant)
+            detail = name.map { "→ " + $0 }
+            icon = "arrow.down.circle.fill"; color = Palette.income
+        case .cardOut:
+            title = t.kind == .transfer ? "O'tkazma" : (t.merchant.isEmpty ? (t.categoryName.isEmpty ? "Chiqim" : t.categoryName) : t.merchant)
+            detail = name.map { "← " + $0 }
+            icon = "arrow.up.circle.fill"; color = Palette.expense
+        case .inside:
+            title = "Jamg'arma ichida"
+            if t.kind == .transfer {
+                let to = accounts.first { $0.id == t.toAccountID }?.displayName ?? ""
+                detail = (name ?? "") + " → " + to
+            } else {
+                detail = name.map { t.isSavingsWithdrawal || t.kind == .income ? "Naqddan → " + $0 : $0 + " → naqd" }
+            }
+            icon = "arrow.left.arrow.right.circle.fill"; color = .secondary
+        }
         return HStack(spacing: 12) {
-            IconBadge(icon: isIn ? "tray.and.arrow.down.fill" : "tray.and.arrow.up.fill",
-                      color: isIn ? Palette.income : Palette.expense, size: 38)
+            IconBadge(icon: icon, color: color, size: 38)
             VStack(alignment: .leading, spacing: 3) {
-                Text(isIn ? "Qo'shildi" : "Olindi").font(.subheadline.weight(.semibold))
-                Text([account.map { (isIn ? "← " : "→ ") + $0.displayName } ?? "Hisobsiz",
-                      t.note.isEmpty ? nil : t.note].compactMap { $0 }.joined(separator: " · "))
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text([detail, t.note.isEmpty ? nil : t.note].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Text(t.date.uzDate).font(.caption2).foregroundStyle(.tertiary)
             }
             Spacer()
-            AmountText(value: isIn ? t.amount : -t.amount, currency: t.currency, font: .subheadline.weight(.bold),
-                       signed: true, color: isIn ? Palette.income : Palette.expense)
+            if e.sign == 0 {
+                AmountText(value: e.amount, currency: t.currency, font: .subheadline.weight(.bold), color: .secondary)
+            } else {
+                AmountText(value: e.sign * e.amount,
+                           currency: e.kind == .cardIn && t.kind == .transfer ? (e.account?.currency ?? t.currency) : t.currency,
+                           font: .subheadline.weight(.bold), signed: true, color: color)
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 10)
@@ -176,7 +265,7 @@ struct SavingsMoveSheet: View {
     private var account: Account? { active.first { $0.id == accountID } }
     private var amount: Double? { SMSParser.parseNumber(amountText.replacingOccurrences(of: " ", with: "")) }
     private var available: Double {
-        var v = Savings.balance(transactions, rates: rates, base: base).byCurrency[currency] ?? 0
+        var v = Savings.balance(transactions, accounts: accounts, rates: rates, base: base).byCurrency[currency] ?? 0
         if let e = move.existing, e.currency == currency { v += e.isSavingsDeposit ? -e.amount : e.amount }
         return v
     }
@@ -260,9 +349,11 @@ struct SavingsMoveSheet: View {
             date = e.date
         } else {
             // Saving usually comes from the account with the most money; taking out goes to cash.
+            // Cards linked to savings are already savings, so they are never the default.
+            let spendable = active.filter { !$0.savingsLinked }
             accountID = deposit
-                ? active.max { rates.convert($0.balance, from: $0.currency, to: base) < rates.convert($1.balance, from: $1.currency, to: base) }?.id
-                : (active.first(where: { $0.kind == .cash })?.id ?? active.first?.id)
+                ? spendable.max { rates.convert($0.balance, from: $0.currency, to: base) < rates.convert($1.balance, from: $1.currency, to: base) }?.id
+                : (spendable.first(where: { $0.kind == .cash })?.id ?? spendable.first?.id)
             currency = account?.currency ?? base
         }
     }

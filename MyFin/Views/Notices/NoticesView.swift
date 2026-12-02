@@ -114,12 +114,14 @@ struct MonthlyReportView: View {
     let month: Date
     @Query private var transactions: [FinTransaction]
     @Query(sort: \FinCategory.sortOrder) private var categories: [FinCategory]
+    @Query(sort: \Account.sortOrder) private var accounts: [Account]
     @Environment(RateStore.self) private var rates
     @AppStorage("baseCurrency") private var base = "UZS"
     @State private var selectedAngle: Double?
 
     private var report: MonthlyReportData {
-        Reports.build(month: month, transactions: transactions, categories: categories, rates: rates, base: base)
+        Reports.build(month: month, transactions: transactions, categories: categories, accounts: accounts,
+                      rates: rates, base: base)
     }
 
     var body: some View {

@@ -8,8 +8,8 @@ struct FinanceSummary {
     var owedToMe: Double = 0
     var monthIncome: Double = 0
     var monthExpense: Double = 0
-    /// Money taken from accounts into savings goals — still the owner's, so it stays in net worth.
-    /// Money in savings (deposits minus withdrawals, all time). Shown on its own, not in net worth.
+    /// Money in savings: the pot (deposits minus withdrawals, all time) plus the cards linked to savings.
+    /// Shown on its own, not in the total balance or net worth.
     var savings: Double = 0
     var netWorth: Double { totalAssets + owedToMe - iOwe }
     var monthNet: Double { monthIncome - monthExpense }
@@ -45,8 +45,9 @@ enum FinanceEngine {
     static func summary(accounts: [Account], transactions: [FinTransaction], debts: [Debt],
                         rates: RateStore, base: String, month: Date = Date()) -> FinanceSummary {
         var s = FinanceSummary()
-        for a in accounts where a.includeInTotal && !a.isArchived {
-            s.totalAssets += rates.convert(a.balance, from: a.currency, to: base)
+        for a in accounts where !a.isArchived {
+            let v = rates.convert(a.balance, from: a.currency, to: base)
+            if a.savingsLinked { s.savings += v } else if a.includeInTotal { s.totalAssets += v }
         }
         for d in debts where !d.isClosed {
             let v = rates.convert(d.remaining, from: d.currency, to: base)

@@ -18,6 +18,7 @@ struct AccountDTO: Codable {
     var id: UUID; var name: String; var kind: String; var bank: String; var last4: String
     var currency: String; var balance: Double; var color: String; var includeInTotal: Bool
     var archived: Bool; var sortOrder: Int; var createdAt: Date
+    var savingsLinked: Bool? = nil
 }
 
 struct TransactionDTO: Codable {
@@ -66,7 +67,7 @@ enum BackupManager {
             AccountDTO(id: a.id, name: a.name, kind: a.kindRaw, bank: a.bank, last4: a.cardLast4,
                        currency: a.currency, balance: a.balance, color: a.colorHex,
                        includeInTotal: a.includeInTotal, archived: a.isArchived,
-                       sortOrder: a.sortOrder, createdAt: a.createdAt)
+                       sortOrder: a.sortOrder, createdAt: a.createdAt, savingsLinked: a.savingsLinked)
         }
         let transactions: [TransactionDTO] = fetchAll(FinTransaction.self, ctx).map { t in
             TransactionDTO(id: t.id, kind: t.kindRaw, amount: t.amount, currency: t.currency,
@@ -141,6 +142,7 @@ enum BackupManager {
             let m = Account(name: a.name, kind: AccountKind(rawValue: a.kind) ?? .card, bank: a.bank, cardLast4: a.last4,
                             currency: a.currency, balance: a.balance, colorHex: a.color, sortOrder: a.sortOrder)
             m.id = a.id; m.includeInTotal = a.includeInTotal; m.isArchived = a.archived; m.createdAt = a.createdAt
+            m.savingsLinked = a.savingsLinked ?? false
             ctx.insert(m)
         }
         for t in b.transactions {

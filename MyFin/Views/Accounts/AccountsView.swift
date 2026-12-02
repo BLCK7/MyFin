@@ -23,7 +23,13 @@ struct AccountCardView: View {
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
                     Spacer()
-                    if !account.includeInTotal {
+                    if account.savingsLinked {
+                        Label("Jamg'arma", systemImage: "tray.full.fill")
+                            .font(.caption2.weight(.bold))
+                            .labelStyle(.titleAndIcon)
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(.white.opacity(0.22), in: .capsule)
+                    } else if !account.includeInTotal {
                         Image(systemName: "eye.slash").font(.caption)
                     }
                 }
@@ -66,12 +72,12 @@ struct AccountsView: View {
     private var archived: [Account] { accounts.filter { $0.isArchived } }
 
     private var total: Double {
-        active.filter(\.includeInTotal).reduce(0) { $0 + rates.convert($1.balance, from: $1.currency, to: base) }
+        active.filter(\.countsInTotal).reduce(0) { $0 + rates.convert($1.balance, from: $1.currency, to: base) }
     }
 
     private var byCurrency: [(String, Double)] {
         var d: [String: Double] = [:]
-        for a in active where a.includeInTotal { d[a.currency, default: 0] += a.balance }
+        for a in active where a.countsInTotal { d[a.currency, default: 0] += a.balance }
         return d.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
     }
 
@@ -314,6 +320,7 @@ struct AccountEditor: View {
     @State private var balanceText = ""
     @State private var color = Palette.swatches[0]
     @State private var includeInTotal = true
+    @State private var savingsLinked = false
     @State private var archived = false
     @State private var loaded = false
     @State private var confirmDelete = false
@@ -362,9 +369,21 @@ struct AccountEditor: View {
                         Text("Bank nomi (TBC, Uzum, Anorbank…) va oxirgi 4 raqam bank xabarlarini shu kartaga bog'lash uchun kerak.")
                     }
                 }
+                Section {
+                    Toggle("Jamg'armaga ulangan", isOn: $savingsLinked.animation())
+                        .accessibilityIdentifier("savingsLinkedToggle")
+                } header: {
+                    Text("Jamg'arma")
+                } footer: {
+                    Text(savingsLinked
+                         ? "Bu hisobdagi pul umumiy balansga va sof boylikka qo'shilmaydi — Jamg'armada ko'rinadi. Unga tushgan pul jamg'armani ko'paytiradi, undan qilingan xarid kamaytiradi; hisobotlarda ular baribir kirim va chiqim bo'lib ko'rinadi."
+                         : "Yoqilsa, bu hisobdagi pul umumiy balans o'rniga Jamg'armada hisoblanadi (masalan, oylik kartasi).")
+                }
                 Section("Ko'rinish") {
                     ColorSwatchPicker(selection: $color)
-                    Toggle("Umumiy balansga qo'shilsin", isOn: $includeInTotal)
+                    if !savingsLinked {
+                        Toggle("Umumiy balansga qo'shilsin", isOn: $includeInTotal)
+                    }
                     if existing != nil {
                         Toggle("Arxivlangan", isOn: $archived)
                     }
@@ -410,6 +429,7 @@ struct AccountEditor: View {
         let a = Account(name: name.isEmpty ? "Yangi hisob" : name, kind: kind, bank: bank, cardLast4: last4,
                         currency: currency, balance: parseAmount(balanceText) ?? 0, colorHex: color)
         a.includeInTotal = includeInTotal
+        a.savingsLinked = savingsLinked
         return a
     }
 
@@ -425,6 +445,7 @@ struct AccountEditor: View {
         balanceText = Money.editString(a.balance, a.currency)
         color = a.colorHex
         includeInTotal = a.includeInTotal
+        savingsLinked = a.savingsLinked
         archived = a.isArchived
     }
 
@@ -440,11 +461,13 @@ struct AccountEditor: View {
             a.balance = balance
             a.colorHex = color
             a.includeInTotal = includeInTotal
+            a.savingsLinked = savingsLinked
             a.isArchived = archived
         } else {
             let a = Account(name: trimmed, kind: kind, bank: bank, cardLast4: kind == .card ? last4 : "",
                             currency: currency, balance: balance, colorHex: color, sortOrder: accounts.count)
             a.includeInTotal = includeInTotal
+            a.savingsLinked = savingsLinked
             context.insert(a)
         }
         try? context.save()
